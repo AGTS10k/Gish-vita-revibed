@@ -297,6 +297,10 @@ void replaymenu(void)
             gameloop();
             game.playreplay = 0;
           }
+
+          /* Leave the caller's menus with a clean exit state. */
+          game.exit = GAMEEXIT_NONE;
+
           joymenunum = count;
         }
   }

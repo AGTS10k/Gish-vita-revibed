@@ -144,6 +144,7 @@ void custommenu(void)
       gameloop();
 
       game.editing = 0;
+      game.exit    = GAMEEXIT_NONE;
     }
     if (menuitem[4].active)
     {
@@ -245,6 +246,8 @@ void loadlevelmenu(void)
           game.levelnum = 0;
           loadlevel(levellist[pagenum + count - 1]);
           gameloop();
+
+          game.exit = GAMEEXIT_NONE;
 
           joymenunum = count;
         }

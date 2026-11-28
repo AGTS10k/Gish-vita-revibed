@@ -288,6 +288,10 @@ void mappackpregamemenu(void)
       menuitem[0].active = 1;
   }
 
+  /* Same as pregamemenu(): leaving game.exit set makes the menus that follow
+     play their music at zero gain. */
+  game.exit = GAMEEXIT_NONE;
+
   resetmenuitems();
 }
 

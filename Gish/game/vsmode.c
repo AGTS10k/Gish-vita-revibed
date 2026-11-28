@@ -241,6 +241,9 @@ void versusmodemenu(int versusnum)
       config.keepaspect = savedkeepaspect;
       setupviewport();
     }
+
+    /* gameloop() leaves game.exit set, which mutes this menu's music. */
+    game.exit = GAMEEXIT_NONE;
   }
 
   resetmenuitems();

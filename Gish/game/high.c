@@ -55,13 +55,19 @@ void highscoremenu(int levelnum)
 {
   int count, count2;
   int replaysaved;
+  int won;
   float bright;
 
   replaysaved = 0;
 
   count2 = -1;
 
-  if (game.exit == GAMEEXIT_WON)
+  /* Remember how the menu was entered, then clear the gameplay exit state:
+     while it stays set, soundsimulation() holds the menu music at zero gain. */
+  won       = (game.exit == GAMEEXIT_WON);
+  game.exit = GAMEEXIT_NONE;
+
+  if (won)
   {
     count2 = 10;
 
@@ -91,11 +97,11 @@ void highscoremenu(int levelnum)
     createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_ESC);
 
-    if (game.exit == GAMEEXIT_WON)
+    if (won)
       if (!replaysaved)
         createmenuitem(TXT_SAVEREPLAY, 96, 356, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
-    if (game.exit != GAMEEXIT_WON)
+    if (!won)
     {
       count = 320;
       createmenuitem(TXT_LEVEL " 1", 64, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -211,7 +217,7 @@ void highscoremenu(int levelnum)
                  (highscore[levelnum][count].time / 3000), ((highscore[levelnum][count].time / 50) % 60),
                  ((highscore[levelnum][count].time / 5) % 10));
     }
-    if (game.exit == GAMEEXIT_WON)
+    if (won)
     {
       drawtext(player[playernum].name, 96 + 64, 292, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       if (((game.time / 50) % 60) >= 10)
@@ -221,7 +227,7 @@ void highscoremenu(int levelnum)
         drawtext("/i:0/i./i", 96 + 320, 292, 16, 1.0f, 1.0f, 1.0f, 1.0f, (game.time / 3000), ((game.time / 50) % 60),
                  ((game.time / 5) % 10));
     }
-    if (game.exit == GAMEEXIT_WON)
+    if (won)
       if (replaysaved)
         createmenuitem(TXT_REPLAYSAVED, 96, 356, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -235,7 +241,7 @@ void highscoremenu(int levelnum)
     SDL_GL_SwapWindow(globalwindow);
 #endif
 
-    if (game.exit == GAMEEXIT_WON)
+    if (won)
       if (menuitem[1].active)
       {
         savereplay(levelnum);

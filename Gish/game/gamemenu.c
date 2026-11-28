@@ -449,6 +449,13 @@ void pregamemenu(void)
   savescores();
   saveplayers();
 
+  /* gameloop() leaves game.exit set (EXITGAME, DIED or WON) with the music
+     fade finished, i.e. game.exitdelay == 0.  soundsimulation() scales the
+     music by 0.3 - (100 - exitdelay) * 0.003, so any menu entered afterwards
+     would play the song at gain 0 - silent.  The exit has been handled above,
+     so reset it before returning to the menus. */
+  game.exit = GAMEEXIT_NONE;
+
   resetmenuitems();
 }
 

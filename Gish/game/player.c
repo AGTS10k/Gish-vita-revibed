@@ -717,6 +717,10 @@ void playerstartmenu(void)
       game.levelnum = 0;
       loadlevel("playroom.lvl");
       gameloop();
+
+      /* gameloop() leaves game.exit set, which makes soundsimulation() hold
+         this menu's music at zero gain. */
+      game.exit = GAMEEXIT_NONE;
     }
     if (menuitem[5].active)
     {
@@ -945,6 +949,8 @@ void collectionmenu(void)
           if (game.exit == GAMEEXIT_WON)
             highscoremenu(count);
 
+        game.exit = GAMEEXIT_NONE;
+
         joymenunum = count;
       }
     if (menuitem[24].active)
@@ -1092,6 +1098,8 @@ void singlelevelmenu(void)
         gameloop();
 
         savereplay(count + 100);
+
+        game.exit = GAMEEXIT_NONE;
 
         joymenunum = count;
       }
