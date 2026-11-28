@@ -29,6 +29,8 @@ int loadtexturetga_anim(int texturenum, char *filename, int mipmap, int wraps, i
 int loadtexturetga_internal(int texturenum, char *filename, int mipmap, int wraps, int wrapt, int magfilter,
                             int minfilter, char *path);
 void loadtexturetgapartial(int texturenum, char *filename, int startx, int starty, int sizex, int sizey);
+extern unsigned char *texturemem;
+extern int texturememlen;
 void generatemipmap(int texturenum);
 void setuptexture(int texturenum);
 void settexturefiltering(int nearest);

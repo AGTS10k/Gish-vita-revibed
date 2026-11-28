@@ -37,6 +37,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <string.h>
 
 char lasttextureloaded[32];
+/* When texturemem is set, loadtexturetgapartial() reads the TGA from that
+   buffer instead of from texture/<filename>.  The story screen uses it to keep
+   the intro slides in RAM after reading ux0 once. */
+unsigned char *texturemem = NULL;
+int texturememlen         = 0;
 _texture texture[2048];
 _tgaheader tgaheader;
 
@@ -339,15 +344,110 @@ int loadtexturetga_anim(int texturenum, char *filename, int mipmap, int wraps, i
   return loadtexturetga_internal(texturenum, filename, mipmap, wraps, wrapt, magfilter, minfilter, "animation/");
 }
 
-void loadtexturetgapartial(int texturenum, char *filename, int startx, int starty, int sizex, int sizey)
+/* Converts one decoded TGA scanline into tgaheader.imagedata.  Shared by the
+   file and memory paths so both honour the origin bits the same way. */
+static void decodetgarow(const unsigned char *scanline, int width, int bytesperpixel, int row, int origin)
+{
+  int count;
+  int red, green, blue, alpha;
+  const unsigned char *pixel;
+
+  for (count = 0; count < width; count++)
+  {
+    pixel = scanline + count * bytesperpixel;
+
+    blue  = pixel[0];
+    green = pixel[1];
+    red   = pixel[2];
+    if (bytesperpixel == 4)
+      alpha = pixel[3];
+    else
+      alpha = 255;
+
+    if (!bigendian)
+    {
+      if (origin == 0)
+        tgaheader.imagedata[(tgaheader.imageheight - 1 - row) * tgaheader.imagewidth + count]
+            = (alpha << 24) + (blue << 16) + (green << 8) + red;
+      if (origin == 1)
+        tgaheader.imagedata[(tgaheader.imageheight - 1 - row) * tgaheader.imagewidth
+                            + (tgaheader.imagewidth - 1 - count)]
+            = (alpha << 24) + (blue << 16) + (green << 8) + red;
+      if (origin == 2)
+        tgaheader.imagedata[row * tgaheader.imagewidth + count]
+            = (alpha << 24) + (blue << 16) + (green << 8) + red;
+      if (origin == 3)
+        tgaheader.imagedata[row * tgaheader.imagewidth + (tgaheader.imagewidth - 1 - count)]
+            = (alpha << 24) + (blue << 16) + (green << 8) + red;
+    }
+    else
+    {
+      if (origin == 0)
+        tgaheader.imagedata[(tgaheader.imageheight - 1 - row) * tgaheader.imagewidth + count]
+            = (red << 24) + (green << 16) + (blue << 8) + alpha;
+      if (origin == 1)
+        tgaheader.imagedata[(tgaheader.imageheight - 1 - row) * tgaheader.imagewidth
+                            + (tgaheader.imagewidth - 1 - count)]
+            = (red << 24) + (green << 16) + (blue << 8) + alpha;
+      if (origin == 2)
+        tgaheader.imagedata[row * tgaheader.imagewidth + count]
+            = (red << 24) + (green << 16) + (blue << 8) + alpha;
+      if (origin == 3)
+        tgaheader.imagedata[row * tgaheader.imagewidth + (tgaheader.imagewidth - 1 - count)]
+            = (red << 24) + (green << 16) + (blue << 8) + alpha;
+    }
+  }
+}
+
+/* Cuts the tile (startx,starty)-(startx+sizex,starty+sizey) out of the image
+   currently in tgaheader and uploads it as texture[texturenum]. */
+static void setuppartialtexture(int texturenum, int startx, int starty, int sizex, int sizey)
 {
   int count, count2;
-  int red, green, blue, alpha;
-  int changeddir;
+
+  texture[texturenum].sizex        = sizex;
+  texture[texturenum].sizey        = sizey;
+  texture[texturenum].mipmaplevels = 1;
+  texture[texturenum].format       = GL_RGBA;
+  texture[texturenum].alphamap     = 0;
+  texture[texturenum].normalmap    = 0;
+  texture[texturenum].glossmap     = 0;
+  texture[texturenum].wraps        = GL_CLAMP;
+  texture[texturenum].wrapt        = GL_CLAMP;
+  texture[texturenum].magfilter    = GL_NEAREST;
+  texture[texturenum].minfilter    = GL_NEAREST;
+
+  free(texture[texturenum].rgba[0]);
+  texture[texturenum].rgba[0] = (unsigned int *)malloc(texture[texturenum].sizex * texture[texturenum].sizey * 4);
+
+  for (count = 0; count < texture[texturenum].sizey; count++)
+    if (count < tgaheader.imageheight)
+      for (count2 = 0; count2 < texture[texturenum].sizex; count2++)
+        if (count2 < tgaheader.imagewidth)
+        {
+          texture[texturenum].rgba[0][count * texture[texturenum].sizex + count2]
+              = tgaheader.imagedata[(starty + count) * tgaheader.imagewidth + (startx + count2)];
+          if (!bigendian)
+          {
+            if ((texture[texturenum].rgba[0][count * texture[texturenum].sizex + count2] >> 24) != 255)
+              texture[texturenum].alphamap = 1;
+          }
+          else
+          {
+            if ((texture[texturenum].rgba[0][count * texture[texturenum].sizex + count2] & 255) != 255)
+              texture[texturenum].alphamap = 1;
+          }
+        }
+
+  setuptexture(texturenum);
+}
+
+void loadtexturetgapartial(int texturenum, char *filename, int startx, int starty, int sizex, int sizey)
+{
+  int count;
   int bytesperpixel;
   int width;
   unsigned char origin;
-  unsigned char *pixel;
   unsigned char scanline[1024 * 4];
   FILE *fp;
 
@@ -360,7 +460,14 @@ void loadtexturetgapartial(int texturenum, char *filename, int startx, int start
   if (strcmp(lasttextureloaded, filename) != 0)
   {
 
-    if ((fp = fopen(filepath, "rb")) == NULL)
+    /* texturemem lets a caller supply the TGA bytes instead of a file; the
+       stream behaves the same for everything below, including fclose. */
+    if (texturemem != NULL)
+      fp = fmemopen(texturemem, texturememlen, "rb");
+    else
+      fp = fopen(filepath, "rb");
+
+    if (fp == NULL)
     {
       if (debug_texture_load)
         fprintf(stderr, "Texture Load Failed: %d\n", texturenum);
@@ -398,51 +505,7 @@ void loadtexturetgapartial(int texturenum, char *filename, int startx, int start
       if (fread(scanline, bytesperpixel, width, fp) != (size_t)width)
         break;
 
-      for (count2 = 0; count2 < width; count2++)
-      {
-        pixel = scanline + count2 * bytesperpixel;
-
-        blue  = pixel[0];
-        green = pixel[1];
-        red   = pixel[2];
-        if (bytesperpixel == 4)
-          alpha = pixel[3];
-        else
-          alpha = 255;
-
-        if (!bigendian)
-        {
-          if (origin == 0)
-            tgaheader.imagedata[(tgaheader.imageheight - 1 - count) * tgaheader.imagewidth + count2]
-                = (alpha << 24) + (blue << 16) + (green << 8) + red;
-          if (origin == 1)
-            tgaheader.imagedata[(tgaheader.imageheight - 1 - count) * tgaheader.imagewidth
-                                + (tgaheader.imagewidth - 1 - count2)]
-                = (alpha << 24) + (blue << 16) + (green << 8) + red;
-          if (origin == 2)
-            tgaheader.imagedata[count * tgaheader.imagewidth + count2]
-                = (alpha << 24) + (blue << 16) + (green << 8) + red;
-          if (origin == 3)
-            tgaheader.imagedata[count * tgaheader.imagewidth + (tgaheader.imagewidth - 1 - count2)]
-                = (alpha << 24) + (blue << 16) + (green << 8) + red;
-        }
-        else
-        {
-          if (origin == 0)
-            tgaheader.imagedata[(tgaheader.imageheight - 1 - count) * tgaheader.imagewidth + count2]
-                = (red << 24) + (green << 16) + (blue << 8) + alpha;
-          if (origin == 1)
-            tgaheader.imagedata[(tgaheader.imageheight - 1 - count) * tgaheader.imagewidth
-                                + (tgaheader.imagewidth - 1 - count2)]
-                = (red << 24) + (green << 16) + (blue << 8) + alpha;
-          if (origin == 2)
-            tgaheader.imagedata[count * tgaheader.imagewidth + count2]
-                = (red << 24) + (green << 16) + (blue << 8) + alpha;
-          if (origin == 3)
-            tgaheader.imagedata[count * tgaheader.imagewidth + (tgaheader.imagewidth - 1 - count2)]
-                = (red << 24) + (green << 16) + (blue << 8) + alpha;
-        }
-      }
+      decodetgarow(scanline, width, bytesperpixel, count, origin);
     }
 
     fclose(fp);
@@ -450,41 +513,7 @@ void loadtexturetgapartial(int texturenum, char *filename, int startx, int start
     strcpy(lasttextureloaded, filename);
   }
 
-  texture[texturenum].sizex        = sizex;
-  texture[texturenum].sizey        = sizey;
-  texture[texturenum].mipmaplevels = 1;
-  texture[texturenum].format       = GL_RGBA;
-  texture[texturenum].alphamap     = 0;
-  texture[texturenum].normalmap    = 0;
-  texture[texturenum].glossmap     = 0;
-  texture[texturenum].wraps        = GL_CLAMP;
-  texture[texturenum].wrapt        = GL_CLAMP;
-  texture[texturenum].magfilter    = GL_NEAREST;
-  texture[texturenum].minfilter    = GL_NEAREST;
-
-  free(texture[texturenum].rgba[0]);
-  texture[texturenum].rgba[0] = (unsigned int *)malloc(texture[texturenum].sizex * texture[texturenum].sizey * 4);
-
-  for (count = 0; count < texture[texturenum].sizey; count++)
-    if (count < tgaheader.imageheight)
-      for (count2 = 0; count2 < texture[texturenum].sizex; count2++)
-        if (count2 < tgaheader.imagewidth)
-        {
-          texture[texturenum].rgba[0][count * texture[texturenum].sizex + count2]
-              = tgaheader.imagedata[(starty + count) * tgaheader.imagewidth + (startx + count2)];
-          if (!bigendian)
-          {
-            if ((texture[texturenum].rgba[0][count * texture[texturenum].sizex + count2] >> 24) != 255)
-              texture[texturenum].alphamap = 1;
-          }
-          else
-          {
-            if ((texture[texturenum].rgba[0][count * texture[texturenum].sizex + count2] & 255) != 255)
-              texture[texturenum].alphamap = 1;
-          }
-        }
-
-  setuptexture(texturenum);
+  setuppartialtexture(texturenum, startx, starty, sizex, sizey);
 }
 
 void generatemipmap(int texturenum)

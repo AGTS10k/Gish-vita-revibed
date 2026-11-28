@@ -753,6 +753,125 @@ void versusmenu(void)
   resetmenuitems();
 }
 
+/* The intro is eight 800x600 slides.  Reading them from ux0 one at a time
+   takes long enough to drain the music queue, so storyscreen() reads all eight
+   files once into a single block and decodes each slide from RAM.  The block
+   is freed when the story screen exits, so it is only in memory during the
+   intro.  If anything fails, slides fall back to loading from disk. */
+#define NUMSTORYSLIDES 8
+#define STORYTEXBASE 824
+
+static char *storyslides[NUMSTORYSLIDES] = {"story1.tga", "story2.tga", "story3.tga", "story4.tga",
+                                            "story5.tga", "story6.tga", "story7.tga", "story8.tga"};
+
+static unsigned char *storyslidecache   = NULL;
+static int storyslideoffset[NUMSTORYSLIDES];
+static int storyslidesize[NUMSTORYSLIDES];
+
+static char *storyslidepath(int index, char *filepath)
+{
+  strcpy(filepath, gishDataPath);
+  strcat(filepath, "texture/");
+  strcat(filepath, storyslides[index]);
+  return filepath;
+}
+
+static int loadstoryslidecache(void)
+{
+  int count;
+  int total;
+  int size;
+  FILE *fp;
+  char filepath[256];
+
+  if (storyslidecache != NULL)
+    return 1;
+
+  total = 0;
+  for (count = 0; count < NUMSTORYSLIDES; count++)
+  {
+    if ((fp = fopen(storyslidepath(count, filepath), "rb")) == NULL)
+      return 0;
+    fseek(fp, 0, SEEK_END);
+    size = (int)ftell(fp);
+    fclose(fp);
+    if (size <= 0)
+      return 0;
+
+    storyslideoffset[count] = total;
+    storyslidesize[count]   = size;
+    total += size;
+  }
+
+  storyslidecache = (unsigned char *)malloc(total);
+  if (storyslidecache == NULL)
+    return 0;
+
+  for (count = 0; count < NUMSTORYSLIDES; count++)
+  {
+    if ((fp = fopen(storyslidepath(count, filepath), "rb")) == NULL)
+      break;
+    if ((int)fread(storyslidecache + storyslideoffset[count], 1, storyslidesize[count], fp) != storyslidesize[count])
+    {
+      fclose(fp);
+      break;
+    }
+    fclose(fp);
+  }
+
+  if (count < NUMSTORYSLIDES)
+  {
+    free(storyslidecache);
+    storyslidecache = NULL;
+    return 0;
+  }
+
+  return 1;
+}
+
+static void freestoryslidecache(void)
+{
+  free(storyslidecache);
+  storyslidecache = NULL;
+}
+
+/* Loads one slide into its twelve background tiles, from RAM when the cache is
+   up, straight from disk when it is not. */
+static void loadstoryslide(int texturenum, int index)
+{
+  if (storyslidecache == NULL)
+  {
+    loadbackground(texturenum, storyslides[index]);
+    return;
+  }
+
+  /* The tile loader reads through texturemem instead of opening the file. */
+  texturemem    = storyslidecache + storyslideoffset[index];
+  texturememlen = storyslidesize[index];
+  loadbackground(texturenum, storyslides[index]);
+  texturemem = NULL;
+}
+
+/* Shows the menu backdrop with the usual loading note while the slides are
+   read from ux0 below. */
+static void drawstoryloading(void)
+{
+  glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+
+  setuptextdisplay();
+
+  glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+  displaybackground(620);
+  drawtext(TXT_LOADING, (320 | TEXT_CENTER), 368, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+
+#if defined(PC_GLES)
+  eglSwapBuffers(eglDisplay, eglSurface);
+#else
+  SDL_GL_SwapWindow(globalwindow);
+#endif
+}
+
 void storyscreen(void)
 {
   int count;
@@ -764,7 +883,12 @@ void storyscreen(void)
   loaddelay = 0;
   screennum = 0;
 
-  loadbackground(824, "story1.tga");
+  /* Show the backdrop with a loading note, then pull all eight slide files
+     from ux0 in one go; every later slide comes from RAM. */
+  drawstoryloading();
+  loadstoryslidecache();
+
+  loadstoryslide(STORYTEXBASE, 0);
 
   simtimer = SDL_GetTicks();
 
@@ -772,7 +896,7 @@ void storyscreen(void)
 
   joymenunum = 1;
 
-  while (!menuitem[0].active && screennum < 8 && !windowinfo.shutdown)
+  while (!menuitem[0].active && screennum < NUMSTORYSLIDES && !windowinfo.shutdown)
   {
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -800,7 +924,7 @@ void storyscreen(void)
     setuptextdisplay();
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    displaybackground(824);
+    displaybackground(STORYTEXBASE);
 
     drawmenuitems();
 
@@ -823,44 +947,22 @@ void storyscreen(void)
       if (loaddelay >= 400)
       {
         screennum++;
-        if (screennum == 1)
-          loadbackground(824, "story2.tga");
-        if (screennum == 2)
-          loadbackground(824, "story3.tga");
-        if (screennum == 3)
-          loadbackground(824, "story4.tga");
-        if (screennum == 4)
-          loadbackground(824, "story5.tga");
-        if (screennum == 5)
-          loadbackground(824, "story6.tga");
-        if (screennum == 6)
-          loadbackground(824, "story7.tga");
-        if (screennum == 7)
-          loadbackground(824, "story8.tga");
+        if (screennum < NUMSTORYSLIDES)
+          loadstoryslide(STORYTEXBASE, screennum);
         loaddelay = 0;
       }
     }
     if (menuitem[1].active)
     {
       screennum++;
-      if (screennum == 1)
-        loadbackground(824, "story2.tga");
-      if (screennum == 2)
-        loadbackground(824, "story3.tga");
-      if (screennum == 3)
-        loadbackground(824, "story4.tga");
-      if (screennum == 4)
-        loadbackground(824, "story5.tga");
-      if (screennum == 5)
-        loadbackground(824, "story6.tga");
-      if (screennum == 6)
-        loadbackground(824, "story7.tga");
-      if (screennum == 7)
-        loadbackground(824, "story8.tga");
+      if (screennum < NUMSTORYSLIDES)
+        loadstoryslide(STORYTEXBASE, screennum);
       loaddelay          = 0;
       menuitem[1].active = 0;
     }
   }
+
+  freestoryslidecache();
 
   resetmenuitems();
 }
