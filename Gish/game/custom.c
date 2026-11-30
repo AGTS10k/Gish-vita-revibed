@@ -36,6 +36,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../game/mainmenu.h"
 #include "../game/mappack.h"
 #include "../game/music.h"
+#include "../game/options.h"
 #include "../game/player.h"
 #include "../input/joystick.h"
 #include "../input/keyboard.h"
@@ -117,18 +118,14 @@ void custommenu(void)
 
     if (menuitem[1].active)
     {
-      game.songnum = -1;
-      checkmusic();
-
+      /* No music change: the menu theme carries on through the list screens.
+         Only the moment a level actually starts switches tracks. */
       game.editing = 0;
 
       playcampaignmenu();
     }
     if (menuitem[2].active)
     {
-      game.songnum = -1;
-      checkmusic();
-
       game.editing = 0;
 
       loadlevelmenu();
@@ -221,6 +218,29 @@ void loadlevelmenu(void)
     checkjoystick();
     checkmenuitems();
 
+    /* L1 and R1 page the list.  The Page Up / Page Down rows under the columns
+       do the same thing, but on a 137 level list walking the d-pad down to
+       them costs more presses than the page itself. */
+    if (control[0].joysticknum != -1)
+    {
+      if (joystick[control[0].joysticknum].button[4] && !prevjoystick[control[0].joysticknum].button[4])
+        pagenum -= 24;
+      if (joystick[control[0].joysticknum].button[5] && !prevjoystick[control[0].joysticknum].button[5])
+        pagenum += 24;
+    }
+    if (pagenum < 0)
+      pagenum = 0;
+    if (pagenum >= numoffiles)
+      pagenum = numoffiles > 0 ? ((numoffiles - 1) / 24) * 24 : 0;
+
+    /* Keep the menu theme fed.  It is already playing when this screen opens
+       (the caller no longer stops it), so checkmusic() only acts if the track
+       ran out - in which case the theme starts over instead of the screen
+       going silent. */
+    updateogg();
+    checkmusic();
+    game.songnum = 8;
+
     setuptextdisplay();
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -229,6 +249,10 @@ void loadlevelmenu(void)
     drawtext(TXT_LOAD_LEVEL, (320 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmenuitems();
+
+    /* Drawn after drawmenuitems(), which leaves the app font selected - that
+       is the one holding the controller glyphs. */
+    drawtext(TXT_HINT_LIST, (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -244,6 +268,10 @@ void loadlevelmenu(void)
         {
           game.editing  = 0;
           game.levelnum = 0;
+          /* A custom level has no song of its own: -1 lets gameloop() pick a
+             random track, exactly as it does on the PC. */
+          game.songnum = -1;
+          checkmusic();
           loadlevel(levellist[pagenum + count - 1]);
           gameloop();
 
@@ -322,6 +350,25 @@ void playcampaignmenu(void)
     checkjoystick();
     checkmenuitems();
 
+    /* L1 and R1 page the list, exactly as in the Load Level screen. */
+    if (control[0].joysticknum != -1)
+    {
+      if (joystick[control[0].joysticknum].button[4] && !prevjoystick[control[0].joysticknum].button[4])
+        pagenum -= 24;
+      if (joystick[control[0].joysticknum].button[5] && !prevjoystick[control[0].joysticknum].button[5])
+        pagenum += 24;
+    }
+    if (pagenum < 0)
+      pagenum = 0;
+    if (pagenum >= numoffiles)
+      pagenum = numoffiles > 0 ? ((numoffiles - 1) / 24) * 24 : 0;
+
+    /* Same as the Load Level list: the theme is already playing, so this only
+       restarts it if it ran out. */
+    updateogg();
+    checkmusic();
+    game.songnum = 8;
+
     setuptextdisplay();
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -330,6 +377,8 @@ void playcampaignmenu(void)
     drawtext(TXT_PLAY_CAMPAIGN, (320 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmenuitems();
+
+    drawtext(TXT_HINT_LIST, (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -344,6 +393,8 @@ void playcampaignmenu(void)
         if (menuitem[count].active)
         {
           strcpy(mappack.filename, levellist[pagenum + count - 1]);
+          /* The menu theme carries on into the campaign menu; the level start
+             is what switches tracks (see mappackpregamemenu()). */
           loadmappack();
           campaignmenu();
         }
@@ -389,6 +440,12 @@ void campaignmenu(void)
     checkmouse();
     checkjoystick();
     checkmenuitems();
+
+    /* Entered from the campaign list, which keeps the menu theme running, so
+       this only restarts the theme if it ran out. */
+    updateogg();
+    checkmusic();
+    game.songnum = 8;
 
     setuptextdisplay();
 
@@ -462,7 +519,9 @@ void loadplayermappack(void)
 
   strcat(filename, ".gpp");
 
-  strcat(filepath, gishDataPath);
+  /* 1.53 appended to an uninitialised buffer here; on a desktop the stack
+     happened to be zeroed, on ARM it is not. */
+  strcpy(filepath, gishDataPath);
   strcat(filepath, "player/");
   strcat(filepath, filename);
 
@@ -503,7 +562,9 @@ void saveplayermappack(void)
   filename[count] = 0;
 
   strcat(filename, ".gpp");
-  strcat(filepath, gishDataPath);
+  /* 1.53 appended to an uninitialised buffer here; on a desktop the stack
+     happened to be zeroed, on ARM it is not. */
+  strcpy(filepath, gishDataPath);
   strcat(filepath, "player/");
   strcat(filepath, filename);
 
@@ -530,7 +591,9 @@ void loadmappack(void)
   FILE *fp;
   char filepath[256];
 
-  strcat(filepath, gishDataPath);
+  /* 1.53 appended to an uninitialised buffer here; on a desktop the stack
+     happened to be zeroed, on ARM it is not. */
+  strcpy(filepath, gishDataPath);
   strcat(filepath, "level/");
   strcat(filepath, mappack.filename);
 
@@ -564,7 +627,9 @@ void savemappack(void)
   FILE *fp;
   char filepath[256];
 
-  strcat(filepath, gishDataPath);
+  /* 1.53 appended to an uninitialised buffer here; on a desktop the stack
+     happened to be zeroed, on ARM it is not. */
+  strcpy(filepath, gishDataPath);
   strcat(filepath, "level/");
   strcat(filepath, mappack.filename);
 

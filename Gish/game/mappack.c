@@ -29,7 +29,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../game/gamemenu.h"
 #include "../game/gameobject.h"
 #include "../game/level.h"
+#include "../audio/audio.h"
 #include "../game/mainmenu.h"
+#include "../game/music.h"
 #include "../game/player.h"
 #include "../input/joystick.h"
 #include "../input/keyboard.h"
@@ -190,6 +192,8 @@ void mappackpregamemenu(void)
     checkjoystick();
     checkmenuitems();
 
+    updateogg();
+
     setuptextdisplay();
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -223,6 +227,10 @@ void mappackpregamemenu(void)
 
       game.editing  = 0;
       game.levelnum = 0;
+      /* The menu theme has been playing since the campaign list; -1 lets
+         gameloop() pick a track for this level instead of carrying it in. */
+      game.songnum = -1;
+      checkmusic();
       loadlevel(mappack.level[playermappack[playernum].levelnum - 1]);
 
       mappack.active = 1;

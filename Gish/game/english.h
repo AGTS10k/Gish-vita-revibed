@@ -427,13 +427,22 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
    so these are drawn with the app font, not the data one. */
 #define TXT_HINT_PLAYERLIST "\x8E Move   \x8D Choose"
 #define TXT_HINT_NAMEENTRY "\x83\x82 Letter  \x80\x81 Move  \x8C Delete  \x8D Confirm"
+/* Level / campaign / replay lists: the d-pad walks the rows, L1 and R1 page.
+   Move comes first, matching the other screens. */
+#define TXT_HINT_LIST "\x8E Move   \x88\x89\x8A\x8B Page   \x8D Choose"
 /* Vita delete confirmation: pad answer shown under the question. */
 #define TXT_DELETE_VITA "Delete /s?"
 #define TXT_HINT_DELETE "\x8C Cancel   \x8D Confirm"
 #define TXT_DELETE_Y_N "Delete /s? (Y(A)//N)"
 #define TXT_COLLECTION_GAME "Collection Game"
 #define TXT_NEW_GAME "New Game"
+/* PC v1.6 labels for the player start menu.  "New Game" stays as it is because
+   the campaign submenu uses the same wording. */
+#define TXT_CONTINUE_GAME "Continue Game"
+#define TXT_RESET_GAME "Reset Game"
 #define TXT_PRACTICE "Practice"
+#define TXT_PLAY_ROOM "Play Room"
+#define TXT_VIEW_REPLAYS "View Replays"
 #define TXT_SINGLE_LEVEL "Single Level"
 #define TXT_NEW_LEVEL "New Level"
 #define TXT_EASY "Easy"
@@ -444,6 +453,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define TXT_HIGH_SCORE "High Scores"
 #define TXT_COLLECTION_MODE "Collection Mode"
 #define TXT_SELECT_DIFFICULTY "Select Difficulty"
+/* One-line explanations drawn to the right of each difficulty row, as in PC
+   v1.6.  Mini Gish has none there either. */
+#define TXT_DIFF_EASY "(Continue on the same level)"
+#define TXT_DIFF_NORMAL "(Continue at start of chapter)"
+#define TXT_DIFF_HARD "(No Continues)"
+#define TXT_DIFF_LUDICROUS "(One life)"
 
 // replay.c
 #define TXT_PLAY_REPLAY "Play Replay"

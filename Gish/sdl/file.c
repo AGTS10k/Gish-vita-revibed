@@ -103,20 +103,38 @@ void listfiles(char *dir, char *filespec, char filelist[1024][32], int directori
   qsort(filelist, count, 32, comparestrings);
 #endif
 
-#ifdef LINUX
+#if defined(LINUX) || defined(__vita__)
   int count;
   struct dirent *dp;
   DIR *dfd;
   struct stat stbuf;
+  char path[512];
+  char fullpath[640];
 
-  dfd = opendir(dir);
+  /* The Vita's working directory is app0: (the installed VPK), so a bare
+     "level" would look in the wrong place and stat() would fail on every
+     entry.  Everything the game reads and writes at runtime lives under
+     gishDataPath instead, so the scan runs there. */
+#ifdef __vita__
+  snprintf(path, sizeof(path), "%s%s", gishDataPath, dir);
+#else
+  snprintf(path, sizeof(path), "%s", dir);
+#endif
+
+  dfd = opendir(path);
 
   count = 0;
   if (dfd != NULL)
   {
-    while ((dp = readdir(dfd)) != NULL)
+    while ((dp = readdir(dfd)) != NULL && count < 1023)
     {
-      stat(dp->d_name, &stbuf);
+      /* Names are copied into a 32 byte slot; anything longer would not fit
+         in the menu anyway. */
+      if (strlen(dp->d_name) >= 32)
+        continue;
+
+      snprintf(fullpath, sizeof(fullpath), "%s/%s", path, dp->d_name);
+      stat(fullpath, &stbuf);
       if (!directories)
       {
         if ((stbuf.st_mode & S_IFMT) != S_IFDIR)
@@ -139,11 +157,10 @@ void listfiles(char *dir, char *filespec, char filelist[1024][32], int directori
               }
       }
     }
+    closedir(dfd);
   }
 
   filelist[count][0] = 0;
-
-  closedir(dfd);
 
   qsort(filelist, count, 32, comparestrings);
 #endif

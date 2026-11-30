@@ -39,6 +39,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 //#include <psp2/kernel/modulemgr.h>
 #include <psp2/power.h>
+#include <sys/stat.h>
 //#include <services.h>
 
 
@@ -131,6 +132,16 @@ int main(int argc, char *argv[])
   scePowerSetGpuClockFrequency(222);
 
   checkbigendian();
+
+  /* View Replays scans this folder, and savereplay() silently drops a replay
+     when fopen() fails because the folder does not exist.  Creating it at
+     startup costs nothing and makes the first replay save work. */
+  {
+    char replaypath[128];
+
+    snprintf(replaypath, sizeof(replaypath), "%sreplay", gishDataPath);
+    mkdir(replaypath, 0777);
+  }
 
   loadconfig();
   loadscores();

@@ -449,6 +449,7 @@ void loadplayers(void)
 void playerstartmenu(void)
 {
   int count, count2, count3;
+  int itemcontinue, itemreset, itemcollect, itemplayroom, itemreplay, itemcustom;
 
   if (playernum == -1)
   {
@@ -468,50 +469,57 @@ void playerstartmenu(void)
     createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_ESC);
 
+    /* PC v1.6 order and wording: Continue Game / Reset Game, Collection Game,
+       Play Room, View Replays, Custom Levels.  The row indices are remembered
+       rather than hard coded because the first row only exists once a game is
+       under way. */
+    itemcontinue = -1;
+    itemreset    = -1;
+    itemcollect  = -1;
+    itemplayroom = -1;
+    itemreplay   = -1;
+    itemcustom   = -1;
+
     count = 352;
     if (player[playernum].levelnum > 0)
     {
-
-      createmenuitem(TXT_CONTINUE, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      itemcontinue = numofmenuitems;
+      createmenuitem(TXT_CONTINUE_GAME, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_C);
       count += 16;
-      createmenuitem(TXT_COLLECTION_GAME, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_HOTKEY, SCAN_O);
-      count += 16;
-      createmenuitem(TXT_NEW_GAME, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+
+      itemreset = numofmenuitems;
+      createmenuitem(TXT_RESET_GAME, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_N);
-      count += 16;
-      createmenuitem(TXT_PRACTICE, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_HOTKEY, SCAN_P);
-      count += 16;
-      //      createmenuitem(TXT_REPLAY,48,count,16,1.0f,1.0f,1.0f,1.0f);
-      //      setmenuitem(MO_HOTKEY,SCAN_R);
-      count += 16;
-      createmenuitemempty();
-      //      createmenuitem(TXT_CUSTOM_LEVELS,48,count,16,1.0f,1.0f,1.0f,1.0f);
-      //      setmenuitem(MO_HOTKEY,SCAN_U);
       count += 16;
     }
     else
     {
+      itemreset = numofmenuitems;
       createmenuitem(TXT_NEW_GAME, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_N);
       count += 16;
-      createmenuitem(TXT_COLLECTION_GAME, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_HOTKEY, SCAN_O);
-      count += 16;
-      createmenuitemempty();
-      createmenuitem(TXT_PRACTICE, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_HOTKEY, SCAN_P);
-      count += 16;
-      //      createmenuitem(TXT_REPLAY,48,count,16,1.0f,1.0f,1.0f,1.0f);
-      //      setmenuitem(MO_HOTKEY,SCAN_R);
-      count += 16;
-      createmenuitemempty();
-      //      createmenuitem(TXT_CUSTOM_LEVELS,48,count,16,1.0f,1.0f,1.0f,1.0f);
-      //      setmenuitem(MO_HOTKEY,SCAN_U);
-      count += 16;
     }
+
+    itemcollect = numofmenuitems;
+    createmenuitem(TXT_COLLECTION_GAME, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_HOTKEY, SCAN_O);
+    count += 16;
+
+    itemplayroom = numofmenuitems;
+    createmenuitem(TXT_PLAY_ROOM, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_HOTKEY, SCAN_P);
+    count += 16;
+
+    itemreplay = numofmenuitems;
+    createmenuitem(TXT_VIEW_REPLAYS, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_HOTKEY, SCAN_R);
+    count += 16;
+
+    itemcustom = numofmenuitems;
+    createmenuitem(TXT_CUSTOM_LEVELS, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_HOTKEY, SCAN_U);
+    count += 16;
 
     checksystemmessages();
     checkkeyboard();
@@ -582,37 +590,14 @@ void playerstartmenu(void)
     SDL_GL_SwapWindow(globalwindow);
 #endif
 
-    if (menuitem[1].active)
+    if (itemcontinue != -1 && menuitem[itemcontinue].active)
     {
-      if (player[playernum].levelnum > 0)
-      {
-        game.levelnum   = player[playernum].levelnum;
-        game.totalscore = player[playernum].totalscore;
-        game.difficulty = player[playernum].difficulty;
-        game.numoflives = player[playernum].numoflives;
-      }
-      else
-      {
-        playerdifficultymenu();
-        if (game.difficulty == -1)
-        {
-          game.difficulty = 0;
-          goto newgamebypass;
-        }
-
-        player[playernum].difficulty = game.difficulty;
-
-        game.levelnum   = 1;
-        game.totalscore = 0;
-        game.numoflives = 5;
-        if (player[playernum].difficulty == 3)
-        {
-          game.numoflives = 0;
-          game.turbomode  = 1;
-        }
-
-        storyscreen();
-      }
+      /* Continue Game: the save already holds level, score, difficulty and
+         lives, so the game simply picks them up. */
+      game.levelnum   = player[playernum].levelnum;
+      game.totalscore = player[playernum].totalscore;
+      game.difficulty = player[playernum].difficulty;
+      game.numoflives = player[playernum].numoflives;
 
       game.songnum = -1;
       checkmusic();
@@ -640,20 +625,12 @@ void playerstartmenu(void)
         player[playernum].numoflives = 5;
         player[playernum].gamepassed = 1;
       }
-
-      // game.difficulty=0;
-
-      // menuitem[0].active=1;
-
-    newgamebypass:;
     }
-    if (menuitem[2].active)
+    if (menuitem[itemcollect].active)
     {
       collectionmenu();
-
-      // menuitem[0].active=1;
     }
-    if (menuitem[3].active)
+    if (menuitem[itemreset].active)
     {
       playerdifficultymenu();
       if (game.difficulty == -1)
@@ -708,7 +685,7 @@ void playerstartmenu(void)
 
     newgamebypass2:;
     }
-    if (menuitem[4].active)
+    if (menuitem[itemplayroom].active)
     {
       game.songnum = -1;
       checkmusic();
@@ -722,18 +699,14 @@ void playerstartmenu(void)
          this menu's music at zero gain. */
       game.exit = GAMEEXIT_NONE;
     }
-    if (menuitem[5].active)
+    if (menuitem[itemreplay].active)
     {
-      game.songnum = -1;
-      checkmusic();
-
+      /* The menu theme plays straight through this screen.  It used to be
+         stopped here, which left the list silent until it was restarted on
+         exit - and restarting is audible. */
       replaymenu();
     }
-    if (menuitem[6].active)
-    {
-      singlelevelmenu();
-    }
-    if (menuitem[7].active)
+    if (menuitem[itemcustom].active)
     {
       custommenu();
     }
@@ -751,7 +724,7 @@ void playerdifficultymenu(void)
   joymenunum = 1;
 
   while (!menuitem[0].active && !menuitem[1].active && !menuitem[2].active && !menuitem[3].active && !menuitem[4].active
-         && !windowinfo.shutdown)
+         && !menuitem[5].active && !windowinfo.shutdown)
   {
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -804,6 +777,15 @@ void playerdifficultymenu(void)
       drawtext(player[playernum].name, (320 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 0.0f, 1.0f);
 
     drawtext(TXT_SELECT_DIFFICULTY, 48, 336, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+
+    /* PC v1.6 prints a one line explanation beside every row; Mini Gish has
+       none there either.  The unlocked rows only get theirs when they are
+       actually on screen. */
+    drawtext(TXT_DIFF_EASY, 208, 352, 12, 1.0f, 1.0f, 1.0f, 1.0f);
+    drawtext(TXT_DIFF_NORMAL, 208, 368, 12, 1.0f, 1.0f, 1.0f, 1.0f);
+    drawtext(TXT_DIFF_HARD, 208, 384, 12, 1.0f, 1.0f, 1.0f, 1.0f);
+    if (player[playernum].unlock[1])
+      drawtext(TXT_DIFF_LUDICROUS, 208, 400, 12, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmenuitems();
 

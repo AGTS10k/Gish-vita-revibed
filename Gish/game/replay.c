@@ -22,6 +22,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../config.h"
 #include "../video/opengl.h"
 
+#include "../audio/audio.h"
+
 #if defined(LINUX) || defined(MAC)
 #include <unistd.h>
 #endif
@@ -31,6 +33,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../game/game.h"
 #include "../game/gameobject.h"
 #include "../game/mainmenu.h"
+#include "../game/music.h"
+#include "../game/options.h"
 #include "../game/player.h"
 #include "../game/replay.h"
 #include "../game/setup.h"
@@ -259,6 +263,25 @@ void replaymenu(void)
     checkjoystick();
     checkmenuitems();
 
+    /* L1 and R1 page the list, same as in the Load Level screen. */
+    if (control[0].joysticknum != -1)
+    {
+      if (joystick[control[0].joysticknum].button[4] && !prevjoystick[control[0].joysticknum].button[4])
+        pagenum -= 24;
+      if (joystick[control[0].joysticknum].button[5] && !prevjoystick[control[0].joysticknum].button[5])
+        pagenum += 24;
+    }
+    if (pagenum < 0)
+      pagenum = 0;
+    if (pagenum >= numoffiles)
+      pagenum = numoffiles > 0 ? ((numoffiles - 1) / 24) * 24 : 0;
+
+    /* The theme is already playing; this only restarts it if it ran out, so
+       entering the screen is seamless. */
+    updateogg();
+    checkmusic();
+    game.songnum = 8;
+
     setuptextdisplay();
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -267,6 +290,8 @@ void replaymenu(void)
     drawtext(TXT_REPLAY_MODE, (320 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmenuitems();
+
+    drawtext(TXT_HINT_LIST, (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -282,7 +307,12 @@ void replaymenu(void)
         {
           game.editing  = 0;
           game.levelnum = 0;
-          count2        = loadreplay(levellist[pagenum + count - 1]);
+          /* The replay's own level decides the music inside gameloop(); a -1
+             lets a collection level pick a random track instead of keeping
+             the menu theme. */
+          game.songnum = -1;
+          checkmusic();
+          count2 = loadreplay(levellist[pagenum + count - 1]);
 
           if (count2 != -1)
           {
