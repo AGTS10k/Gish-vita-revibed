@@ -387,6 +387,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // Hint lines are drawn at textsize 10, where 64 characters fill the 640 unit
 // design width exactly; keep every one of them at 64 or fewer.
 #define TXT_CONTROLS "Controls"
+/* Vita port: the second Options submenu, holding the settings that are still
+   being tuned (frame interpolation and the FPS limiter). */
+#define TXT_EXPERIMENTAL "Experimental"
 #define TXT_CONTROLLER "Controller"
 #define TXT_NO_CONTROLLER "No controller assigned"
 #define TXT_OFF "Off"

@@ -259,12 +259,20 @@ static void turbomodechange(void)
 /* Vita port: the Controls item cannot open the submenu directly - controlsmenu()
    runs a loop of its own, and calling it from inside checkmenuitems() would nest
    two input and draw passes in one frame.  Its handler only raises a flag;
-   optionsmenu() opens the screen after the frame has been presented. */
+   optionsmenu() opens the screen after the frame has been presented.  The
+   Experimental screen works the same way and for the same reason. */
 static int requestcontrols = 0;
 
 static void controlsmenuopen(void)
 {
   requestcontrols = 1;
+}
+
+static int requestexperimental = 0;
+
+static void experimentalmenuopen(void)
+{
+  requestexperimental = 1;
 }
 
 void optionsmenu(void)
@@ -278,13 +286,14 @@ void optionsmenu(void)
     int prevjoynum;
 
     /* Vita port: this screen is pad-navigable, and it is a hub now.  The top
-       row is Save + Controls, the Sound/Music pair follows, and the rest of the
-       page holds the port-only settings that used to be config.txt-only
-       (aspect ratio, lighting, shadows, MSAA, interpolation, limiter, Warp Zone
+       row is Save + Controls + Experimental, the Sound/Music pair follows, and
+       the rest of the page holds the port-only settings that used to be
+       config.txt-only (aspect ratio, lighting, shadows, MSAA, Warp Zone
        pixelation, turbo mode).  The keyboard/pad bindings moved to the Controls
-       screen.  Down/Up move, Start activates - the same path every other menu
-       uses.  Touch still works, because the hit test in checkmenuitems() runs
-       either way. */
+       screen, and the two settings still being tuned (interpolation, limiter)
+       moved to the Experimental screen.  Down/Up move, Start activates - the
+       same path every other menu uses.  Touch still works, because the hit test
+       in checkmenuitems() runs either way. */
     joystickmenu = 1;
 
     resetmenuitems();
@@ -306,6 +315,11 @@ void optionsmenu(void)
       /* Bindings and pad assignment live on their own screen now. */
       createmenuitem(TXT_CONTROLS, 160, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, controlsmenuopen);
+
+      /* The settings that are still being tuned moved to their own screen as
+         well, so the hub keeps to the things a player sets once. */
+      createmenuitem(TXT_EXPERIMENTAL, 320, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      setmenuitem(MO_FUNCTION, experimentalmenuopen);
 
       /* Vita port: the "- N% +" volume rows (see adjustvolume()).  Both groups
          are laid out identically and exactly 320 apart: the toggle at x, "-"
@@ -388,16 +402,10 @@ void optionsmenu(void)
       createmenuitem(config.msaa ? TXT_ON : TXT_OFF, 320, 190, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, msaachange);
 
-      createmenuitem(config.frameinterpolation ? TXT_ON : TXT_OFF, 320, 232, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_FUNCTION, interpolationchange);
-
-      createmenuitem(config.fpslimiter ? TXT_ON : TXT_OFF, 320, 248, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_FUNCTION, limiterchange);
-
-      createmenuitem(config.warpzonepixelation ? TXT_ON : TXT_OFF, 320, 329, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(config.warpzonepixelation ? TXT_ON : TXT_OFF, 320, 232, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, warpzonepixelationchange);
 
-      createmenuitem(config.turbomode ? TXT_ON : TXT_OFF, 320, 403, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(config.turbomode ? TXT_ON : TXT_OFF, 320, 306, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, turbomodechange);
 
       checksystemmessages();
@@ -426,20 +434,13 @@ void optionsmenu(void)
       drawtext(TXT_ANTIALIASING, 0, 190, 16, 0.75f, 0.75f, 0.75f, 1.0f);
       drawtext(TXT_HINT_MSAA, 0, 206, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
-      drawtext(TXT_FRAMEINTERPOLATION, 0, 232, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_FPSLIMITER, 0, 248, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_INTERPOLATION1, 0, 264, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_INTERPOLATION2, 0, 277, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_LIMITER1, 0, 290, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_LIMITER2, 0, 303, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_WARPZONE_PIXELATION, 0, 232, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      drawtext(TXT_HINT_WARP1, 0, 248, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_HINT_WARP2, 0, 261, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
-      drawtext(TXT_WARPZONE_PIXELATION, 0, 329, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_WARP1, 0, 345, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_WARP2, 0, 358, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-
-      drawtext(TXT_TURBO_EDITION, 0, 403, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_TURBO1, 0, 419, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_TURBO2, 0, 432, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_TURBO_EDITION, 0, 306, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      drawtext(TXT_HINT_TURBO1, 0, 322, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_HINT_TURBO2, 0, 335, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
       /* Vita port: the percent readouts of the two volume rows.  Drawn here,
          not as menu items, so the number cannot be selected or clicked - only
@@ -469,6 +470,15 @@ void optionsmenu(void)
 
         prevjoynum = joymenunum;
         controlsmenu();
+        joymenunum = prevjoynum;
+      }
+
+      if (requestexperimental)
+      {
+        requestexperimental = 0;
+
+        prevjoynum = joymenunum;
+        experimentalmenu();
         joymenunum = prevjoynum;
       }
     }
@@ -676,6 +686,63 @@ void videooptionsmenu(void)
    Inside a block the player line is at +0, the pad name at +16, and the four
    bind rows at +29/+45/+61/+77.  The last row ends at y=472, eight units above
    the bottom edge. */
+
+/* Vita port: the settings that are still being tuned live here instead of in
+   the hub.  Same shape as the hub - label at 75%, ON/OFF value at x = 320, a
+   pair of 50% hints under each row - and the block starts at y = 32, the same
+   step the hub uses from its top row (Save/Controls/Experimental) to the
+   Sound/Music row.  No title: the hub has none either, and the Controls screen
+   is the same.  Nothing here needs a Save of its own: Back returns to the hub,
+   and leaving the hub writes config.txt. */
+void experimentalmenu(void)
+{
+  resetmenuitems();
+
+  joystickmenu = 1;
+
+  while (!menuitem[0].active && !windowinfo.shutdown)
+  {
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    numofmenuitems = 0;
+    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_HOTKEY, SCAN_ESC);
+
+    createmenuitem(config.frameinterpolation ? TXT_ON : TXT_OFF, 320, 32, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_FUNCTION, interpolationchange);
+
+    createmenuitem(config.fpslimiter ? TXT_ON : TXT_OFF, 320, 48, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_FUNCTION, limiterchange);
+
+    checksystemmessages();
+    checkkeyboard();
+    checkmouse();
+    checkjoystick();
+    checkmenuitems();
+
+    setuptextdisplay();
+
+    drawtext(TXT_FRAMEINTERPOLATION, 0, 32, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+    drawtext(TXT_FPSLIMITER, 0, 48, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+    drawtext(TXT_HINT_INTERPOLATION1, 0, 64, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+    drawtext(TXT_HINT_INTERPOLATION2, 0, 77, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+    drawtext(TXT_HINT_LIMITER1, 0, 90, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+    drawtext(TXT_HINT_LIMITER2, 0, 103, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+
+    drawmenuitems();
+
+    drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+
+#if defined(PC_GLES)
+    eglSwapBuffers(eglDisplay, eglSurface);
+#else
+    SDL_GL_SwapWindow(globalwindow);
+#endif
+  }
+
+  resetmenuitems();
+}
 
 void controlsmenu(void)
 {
