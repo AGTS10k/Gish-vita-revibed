@@ -157,6 +157,11 @@ void loadconfig(void)
      of drawing the stepped positions (default).  0 = draw the raw stepped
      state, the original behaviour. */
   config.frameinterpolation = 1;
+  /* Specular: 1 = the per-object light reflexes (dot3 over the normal map) are
+     drawn, 0 = they are skipped.  Kept as a config switch because it is the
+     one pass that depends on the driver's fixed-function texture combiner; if
+     a build ever shows wrong highlights it can be turned off from config.txt. */
+  config.specular = 1;
   /* Multisample anti-aliasing: 1 = ask the GLES driver for a 4x multisampled
      framebuffer (default).  The Vita's tile-based GPU keeps the samples in
      tile memory and resolves them on write-back, which is much cheaper than on
@@ -240,6 +245,7 @@ void loadconfig(void)
   optionreadint(&config.warpzonepixelation, "warpzonepixelation=");
   optionreadint(&config.fpslimiter, "fpslimiter=");
   optionreadint(&config.frameinterpolation, "frameinterpolation=");
+  optionreadint(&config.specular, "specular=");
   optionreadint(&config.msaa, "msaa=");
 
   optionreadint(&option.sound, "soundon=");
@@ -321,6 +327,7 @@ void saveconfig(void)
   optionwriteint(fp, &config.warpzonepixelation, "warpzonepixelation=");
   optionwriteint(fp, &config.fpslimiter, "fpslimiter=");
   optionwriteint(fp, &config.frameinterpolation, "frameinterpolation=");
+  optionwriteint(fp, &config.specular, "specular=");
   optionwriteint(fp, &config.msaa, "msaa=");
 
   optionwriteint(fp, &option.sound, "soundon=");

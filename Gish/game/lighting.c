@@ -23,6 +23,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "../config.h"
 #include "../game/block.h"
+#include "../game/config.h"
 #include "../game/game.h"
 #include "../game/gameobject.h"
 #include "../game/level.h"
@@ -195,6 +196,17 @@ void setuplightingtextures(void)
 
   free(texture[texturenum].rgba[0]);
   texture[texturenum].rgba[0] = (unsigned int *)malloc(texture[texturenum].sizex * texture[texturenum].sizey * 4);
+
+  /* The light colour is uploaded into this 1x1 texture with glTexSubImage2D()
+     every frame.  ES 1.1 rejects an RGBA upload into an RGB texture, and when
+     that happens the texel keeps whatever this malloc held, so every light
+     draws the same arbitrary colour at full strength.  The format has to match
+     the upload, and the texel is zeroed so a rejected upload shows nothing
+     instead of a random blob. */
+  texture[texturenum].rgba[0][0] = 0;
+#if defined(GLES)
+  texture[texturenum].format    = GL_RGBA;
+#endif
 
   setuptexture(texturenum);
 }
@@ -517,6 +529,224 @@ void rendershadows(void)
   glEnable(GL_TEXTURE_2D);
 }
 
+#if defined(GLES)
+/* Port of the desktop specular pass: a 32-triangle fan over the object hull,
+   where unit 0 runs dot3(normal map 330, per-vertex light direction) and unit
+   1 multiplies the result by a 1x1 texture holding the light's colour.  The
+   dot product itself stays on the GPU; only the light direction and the
+   normal-map coordinate are worked out per vertex, exactly as the desktop
+   immediate-mode loop does.
+
+   Every piece of state the fan needs is set here explicitly instead of being
+   inherited: a stale texture unit used to leave unit 0 in MODULATE, and the
+   fan then came out as the normal map itself - a bright gradient over the
+   whole object.  Vertex alpha is 0 as a second line of defence: if the
+   combiner is ever ignored, alpha ends up 0, the alpha test discards the fan,
+   and the pass disappears instead of flooding the object. */
+#define SPEC_FLOATS 9 /* position 3 + colour 4 + texcoord 2 */
+
+static float specularverts[32 * 3 * SPEC_FLOATS];
+
+/* Normal-map coordinate of each hull vertex.  It depends on the hull only, so
+   it is rebuilt once per object rather than once per light per triangle. */
+static float specularuv[32][2];
+
+/* Encoded light direction at each hull vertex plus the centre: one evaluation
+   per vertex instead of one per triangle. */
+static float specularcol[33][3];
+
+/* Edge normal of the hull at vertex i, mapped into the normal map's 0..1
+   range - the same expression the desktop loop uses. */
+static void specularnormal(float *out, float vertex[][3], int i)
+{
+  float vec[3], vec2[3];
+  int prev = (i - 1) & 31;
+  int next = (i + 1) & 31;
+
+  vec2[0] = vertex[i][1] - vertex[next][1];
+  vec2[1] = vertex[next][0] - vertex[i][0];
+  vec2[2] = 0.0f;
+  vec[0]  = vertex[prev][1] - vertex[i][1];
+  vec[1]  = vertex[i][0] - vertex[prev][0];
+  vec[2]  = 0.0f;
+
+  normalizevector(vec2, vec2);
+  normalizevector(vec, vec);
+  addvectors(vec2, vec2, vec);
+  normalizevector(vec2, vec2);
+
+  out[0] = 0.5f + vec2[0] * 0.5f;
+  out[1] = 0.5f + vec2[1] * 0.5f;
+}
+
+/* The encoded light direction the desktop pass feeds to the combiner:
+   0.5 + 0.5 * normalize(normalize(light - p) + z). */
+static void speclightvector(float *out, float *lightpos, float *p)
+{
+  float vec[3];
+
+  subtractvectors(vec, lightpos, p);
+  if (vec[0] * vec[0] + vec[1] * vec[1] + vec[2] * vec[2] < 1.0e-6f)
+  {
+    out[0] = 0.5f;
+    out[1] = 0.5f;
+    out[2] = 0.5f;
+    return;
+  }
+  normalizevector(vec, vec);
+  addvectors(vec, vec, zaxis);
+  normalizevector(vec, vec);
+
+  out[0] = 0.5f + vec[0] * 0.5f;
+  out[1] = 0.5f + vec[1] * 0.5f;
+  out[2] = 0.5f + vec[2] * 0.5f;
+}
+
+static void renderobjectspecular_gles(int objectnum)
+{
+  int count, lightcount;
+  float vec[3];
+  float scale;
+  char tempcolor[4];
+
+  if (frame.numoflights < 1)
+    return;
+
+  /* Hull normals do not depend on the light. */
+  for (count = 0; count < 32; count++)
+    specularnormal(specularuv[count], objectrender[objectnum].vertex, count);
+
+  /* Unit 0 becomes dot3(normal map, light direction), the desktop setup spelled
+     with the ES 1.1 names.  Unit 0 is made active first: the combiner state
+     belongs to whichever unit is active, and inheriting that is what used to
+     break the pass. */
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, texture[330].glname);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+  glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_DOT3_RGBA);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_RGB, GL_TEXTURE);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_RGB, GL_PRIMARY_COLOR);
+
+  for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
+  {
+    for (count = 0; count < 33; count++)
+      speclightvector(specularcol[count], frame.light[lightcount].position,
+                      objectrender[objectnum].vertex[count]);
+
+    /* Same fan as the immediate-mode loop below: rim, next rim, centre. */
+    for (count = 0; count < 32; count++)
+    {
+      float *vtx = specularverts + count * 3 * SPEC_FLOATS;
+      int next   = (count + 1) & 31;
+
+      vtx[0] = objectrender[objectnum].vertex[count][0];
+      vtx[1] = objectrender[objectnum].vertex[count][1];
+      vtx[2] = objectrender[objectnum].vertex[count][2];
+      vtx[3] = specularcol[count][0];
+      vtx[4] = specularcol[count][1];
+      vtx[5] = specularcol[count][2];
+      vtx[6] = 0.0f;
+      vtx[7] = specularuv[count][0];
+      vtx[8] = specularuv[count][1];
+
+      vtx[9]  = objectrender[objectnum].vertex[next][0];
+      vtx[10] = objectrender[objectnum].vertex[next][1];
+      vtx[11] = objectrender[objectnum].vertex[next][2];
+      vtx[12] = specularcol[next][0];
+      vtx[13] = specularcol[next][1];
+      vtx[14] = specularcol[next][2];
+      vtx[15] = 0.0f;
+      vtx[16] = specularuv[next][0];
+      vtx[17] = specularuv[next][1];
+
+      vtx[18] = objectrender[objectnum].vertex[32][0];
+      vtx[19] = objectrender[objectnum].vertex[32][1];
+      vtx[20] = objectrender[objectnum].vertex[32][2];
+      vtx[21] = specularcol[32][0];
+      vtx[22] = specularcol[32][1];
+      vtx[23] = specularcol[32][2];
+      vtx[24] = 0.0f;
+      vtx[25] = 0.5f;
+      vtx[26] = 0.5f;
+    }
+
+    /* Unit 1 carries this light's colour in a 1x1 texture. */
+    glActiveTextureARB(GL_TEXTURE1_ARB);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, texture[335].glname);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+    subtractvectors(vec, frame.light[lightcount].position, objectrender[objectnum].vertex[32]);
+    scale = frame.light[lightcount].intensity / (vec[0] * vec[0] + vec[1] * vec[1]);
+    if (scale > 1.0f)
+      scale = 1.0f;
+    scalevector(vec, frame.light[lightcount].color, scale);
+
+    tempcolor[0] = vec[0] * 255.0f;
+    tempcolor[1] = vec[1] * 255.0f;
+    tempcolor[2] = vec[2] * 255.0f;
+    tempcolor[3] = 255;
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, tempcolor);
+
+    /* The dot lands in alpha; the alpha test keeps only the highlight, which
+       is what makes the spot sharp and round as on the desktop. */
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 31.0f / 32.0f);
+
+    glEnable(GL_STENCIL_TEST);
+    glStencilMask((1 << lightcount));
+    glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+    glStencilFunc(GL_NOTEQUAL, (1 << lightcount), (1 << lightcount));
+
+    glBlendFunc(GL_ONE, GL_ONE);
+
+    glClientActiveTexture(GL_TEXTURE0);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glVertexPointer(3, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts);
+    glColorPointer(4, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 3);
+    glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
+
+    /* 1x1 texture on unit 1: any coordinate samples it */
+    glClientActiveTexture(GL_TEXTURE1);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
+    glClientActiveTexture(GL_TEXTURE0);
+
+    glDrawArrays(GL_TRIANGLES, 0, 32 * 3);
+
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glClientActiveTexture(GL_TEXTURE1);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glClientActiveTexture(GL_TEXTURE0);
+
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_ALPHA_TEST);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  }
+
+  /* Hand the units back the way renderobjects() expects them: unit 1 back on
+     the light gradient but off again, since the eye quad drawn next must not
+     be modulated by it (the per-object lighting pass re-enables it). */
+  glActiveTextureARB(GL_TEXTURE1_ARB);
+  glBindTexture(GL_TEXTURE_2D, texture[332].glname);
+  glDisable(GL_TEXTURE_2D);
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+  glEnable(GL_TEXTURE_2D);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+}
+
+void renderobjectspecular(int objectnum)
+{
+  if (config.specular)
+    renderobjectspecular_gles(objectnum);
+}
+#else
+
 void renderobjectspecular(int objectnum)
 {
   int count /*,count2*/;
@@ -528,6 +758,8 @@ void renderobjectspecular(int objectnum)
   char tempcolor[4];
 
   if (windowinfo.bitsperpixel != 32)
+    return;
+  if (!config.specular)
     return;
   if (!glext.texture_env_dot3)
     return;
@@ -574,8 +806,6 @@ void renderobjectspecular(int objectnum)
 
     for (count = 0; count < 32; count++)
     {
-#if defined(GLES)
-#else
       glBegin(GL_TRIANGLES);
 
       subtractvectors(vec, frame.light[lightcount].position, objectrender[objectnum].vertex[count]);
@@ -646,7 +876,6 @@ void renderobjectspecular(int objectnum)
       glVertex3fv(objectrender[objectnum].vertex[32]);
 
       glEnd();
-#endif
     }
     /*
     glAlphaFunc(GL_GREATER,1.0f-1.0f/32.0f-1.0f/32.0f);
@@ -741,3 +970,4 @@ void renderobjectspecular(int objectnum)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   }
 }
+#endif
