@@ -28,7 +28,7 @@ Steam 1.7 can be obtained by selecting `version170` in "betas".
 Copy all folders inside the game's installed folder to `ux0:/data/gish/`.
 
 ## Screenshots
-<img width="960" height="544" alt="Title screen" src="https://github.com/user-attachments/assets/2cfcc314-420d-4a5a-b8c1-0f00e5f36515" /><img width="960" height="544" alt="The Sewers of Dross level" src="https://github.com/user-attachments/assets/ea1ffef9-5e99-41c5-9ec4-edd51c7bdced" /><img width="960" height="544" alt="The Forlorn Hollow level" src="https://github.com/user-attachments/assets/ef62848a-38da-45be-9a16-1aa2d05204b4" /><img width="960" height="544" alt="The 7 Planes of Hehenna level" src="https://github.com/user-attachments/assets/bf7dfd48-da75-4ef7-9a51-02c84b33f611" /><img width="960" height="544" alt="The Rapture level" src="https://github.com/user-attachments/assets/f4894709-0d46-4005-8fa2-f0356a03fab3" />
+<img width="960" height="544" alt="Title screen" src="https://github.com/user-attachments/assets/2cfcc314-420d-4a5a-b8c1-0f00e5f36515" /><img width="960" height="544" alt="The Sewers of Dross level" src="https://github.com/user-attachments/assets/92f595f0-aa74-4131-a1b5-1810d8ebd356" /><img width="960" height="544" alt="The Forlorn Hollow level" src="https://github.com/user-attachments/assets/ef62848a-38da-45be-9a16-1aa2d05204b4" /><img width="960" height="544" alt="The 7 Planes of Hehenna level" src="https://github.com/user-attachments/assets/9b66f224-905d-4f9a-b5ae-2686ec6abee6" /><img width="960" height="544" alt="The Rapture level" src="https://github.com/user-attachments/assets/f4894709-0d46-4005-8fa2-f0356a03fab3" />
 
 ## Credits
 * [isage](https://github.com/isage) for the original port.
