@@ -226,6 +226,21 @@ static void shadowschange(void)
   shadow_enabled = config.shadows;
 }
 
+/* Speculars and Specular AA have no cached global to keep in step: lighting.c
+   reads config.specular and config.specularaa directly on every frame, so
+   flipping the flag is the whole job.  Specular AA keeps its value while
+   Speculars is Off - the row is merely disabled, exactly like Shadows under
+   Lighting - so switching Speculars back on restores the previous setting. */
+static void specularchange(void)
+{
+  config.specular ^= 1;
+}
+
+static void specularaachange(void)
+{
+  config.specularaa ^= 1;
+}
+
 /* MSAA is baked into the EGL config before the window exists, so this only
    changes what the next launch asks for - hence the hint under the row. */
 static void msaachange(void)
@@ -388,24 +403,49 @@ void optionsmenu(void)
       createmenuitem(aspectlabel(), 320, 80, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, aspectratiochange);
 
-      createmenuitem(config.lighting ? TXT_ON : TXT_OFF, 160, 148, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      /* The four Lighting/Shadows/Speculars/Specular AA values start at the
+         5th character of their column instead of the 1st: x = 224 and 544
+         rather than 160 and 480.  A value column is ten characters wide in
+         this font, so starting four characters in leaves four characters of
+         space on either side of "On" - 1234ON7890 - and it sits dead centre.
+         "Off" is left-aligned on the same mark rather than centred, so the two
+         states do not shift horizontally when the value changes.
+         The shift exists because of "Specular AA": eleven characters, so at
+         x = 480 it would run into its own value.  Only these four rows use the
+         narrow (ten character) value columns; the wider twenty character
+         columns (Aspect Ratio, Antialiasing, Warp Zone, Turbo) and the
+         Sound/Music rows are unchanged. */
+      createmenuitem(config.lighting ? TXT_ON : TXT_OFF, 224, 148, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, lightingchange);
 
       /* Shadows keep their value while Lighting is off, but cannot be changed:
          MO_HIGHLIGHT 0 makes checkmenuitems() skip the item and
          drawmenuitems() draws it at 25%, matching the dimmed label below. */
-      createmenuitem(config.shadows ? TXT_ON : TXT_OFF, 480, 148, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(config.shadows ? TXT_ON : TXT_OFF, 544, 148, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, shadowschange);
       if (!config.lighting)
         setmenuitem(MO_HIGHLIGHT, 0);
 
-      createmenuitem(config.msaa ? TXT_ON : TXT_OFF, 320, 190, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      /* The specular pair sits directly under Lighting/Shadows, with the
+         lighting hint moved below it - the same no-gap rhythm as FPS Limiter
+         under Frame Interpolation on the Experimental screen. */
+      createmenuitem(config.specular ? TXT_ON : TXT_OFF, 224, 164, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      setmenuitem(MO_FUNCTION, specularchange);
+
+      /* Specular AA depends on Speculars the way Shadows depends on Lighting:
+         same dimming, same retained value, same MO_HIGHLIGHT 0. */
+      createmenuitem(config.specularaa ? TXT_ON : TXT_OFF, 544, 164, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      setmenuitem(MO_FUNCTION, specularaachange);
+      if (!config.specular)
+        setmenuitem(MO_HIGHLIGHT, 0);
+
+      createmenuitem(config.msaa ? TXT_ON : TXT_OFF, 320, 206, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, msaachange);
 
-      createmenuitem(config.warpzonepixelation ? TXT_ON : TXT_OFF, 320, 232, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(config.warpzonepixelation ? TXT_ON : TXT_OFF, 320, 248, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, warpzonepixelationchange);
 
-      createmenuitem(config.turbomode ? TXT_ON : TXT_OFF, 320, 306, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(config.turbomode ? TXT_ON : TXT_OFF, 320, 322, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, turbomodechange);
 
       checksystemmessages();
@@ -429,18 +469,23 @@ void optionsmenu(void)
         drawtext(TXT_SHADOWS, 320, 148, 16, 0.75f, 0.75f, 0.75f, 1.0f);
       else
         drawtext(TXT_SHADOWS, 320, 148, 16, 0.25f, 0.25f, 0.25f, 1.0f);
-      drawtext(TXT_HINT_LIGHTING, 0, 164, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_SPECULARS, 0, 164, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      if (config.specular)
+        drawtext(TXT_SPECULAR_AA, 320, 164, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      else
+        drawtext(TXT_SPECULAR_AA, 320, 164, 16, 0.25f, 0.25f, 0.25f, 1.0f);
+      drawtext(TXT_HINT_LIGHTING, 0, 180, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
-      drawtext(TXT_ANTIALIASING, 0, 190, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_MSAA, 0, 206, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_ANTIALIASING, 0, 206, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      drawtext(TXT_HINT_MSAA, 0, 222, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
-      drawtext(TXT_WARPZONE_PIXELATION, 0, 232, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_WARP1, 0, 248, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_WARP2, 0, 261, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_WARPZONE_PIXELATION, 0, 248, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      drawtext(TXT_HINT_WARP1, 0, 264, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_HINT_WARP2, 0, 277, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
-      drawtext(TXT_TURBO_EDITION, 0, 306, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_TURBO1, 0, 322, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_TURBO2, 0, 335, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_TURBO_EDITION, 0, 322, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      drawtext(TXT_HINT_TURBO1, 0, 338, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_HINT_TURBO2, 0, 351, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
       /* Vita port: the percent readouts of the two volume rows.  Drawn here,
          not as menu items, so the number cannot be selected or clicked - only

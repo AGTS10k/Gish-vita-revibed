@@ -387,8 +387,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // Hint lines are drawn at textsize 10, where 64 characters fill the 640 unit
 // design width exactly; keep every one of them at 64 or fewer.
 #define TXT_CONTROLS "Controls"
-/* Vita port: the second Options submenu, holding the settings that are still
-   being tuned (frame interpolation and the FPS limiter). */
+/* Vita port: the second Options submenu, holding the settings that shouldn't
+   really be touched (frame interpolation and the FPS limiter). */
 #define TXT_EXPERIMENTAL "Experimental"
 #define TXT_CONTROLLER "Controller"
 #define TXT_NO_CONTROLLER "No controller assigned"
@@ -403,7 +403,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define TXT_HINT_ASPECT3 "Use it if you're OK with that."
 #define TXT_LIGHTING "Lighting"
 #define TXT_SHADOWS "Shadows"
-#define TXT_HINT_LIGHTING "Disable only if you REALLY need those few extra frames."
+#define TXT_SPECULARS "Speculars"
+#define TXT_SPECULAR_AA "Specular AA"
+#define TXT_HINT_LIGHTING "Disable only if you REALLY want those few extra frames."
 #define TXT_ANTIALIASING "Antialiasing"
 #define TXT_HINT_MSAA "4x MSAA. Restart the game for it to take effect."
 #define TXT_FRAMEINTERPOLATION "Frame Interpolation"
