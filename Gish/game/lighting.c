@@ -535,10 +535,10 @@ void rendershadows(void)
 #if defined(GLES)
 /* Port of the desktop specular pass: a 32-triangle fan over the object hull,
    where unit 0 runs dot3(normal map 330, per-vertex light direction) and unit
-   1 multiplies the result by a 1x1 texture holding the light's colour.  The
-   dot product itself stays on the GPU; only the light direction and the
-   normal-map coordinate are worked out per vertex, exactly as the desktop
-   immediate-mode loop does.
+   1 multiplies the result by the light's tint, passed as a texture-env
+   constant.  The dot product itself stays on the GPU; only the light direction
+   and the normal-map coordinate are worked out per vertex, exactly as the
+   desktop immediate-mode loop does.
 
    Every piece of state the fan needs is set here explicitly instead of being
    inherited: a stale texture unit used to leave unit 0 in MODULATE, and the
@@ -548,7 +548,24 @@ void rendershadows(void)
    and the pass disappears instead of flooding the object. */
 #define SPEC_FLOATS 9 /* position 3 + colour 4 + texcoord 2 */
 
-static float specularverts[32 * 3 * SPEC_FLOATS];
+/* Sub-pixel offsets, in pixels relative to the pixel centre, used when
+   config.specularaa is on.  The fan is emitted once per offset on a 2x2 grid
+   and each copy gets a quarter of the tint, so a rim pixel that survives the
+   alpha test in only some of the copies ends up part grey instead of
+   all-or-nothing.  That is the only way to antialias a binary alpha-test edge:
+   MSAA samples triangle coverage, and this edge is in the middle of the
+   triangles, while alpha-to-coverage is ignored by this driver. */
+#define SPECULAR_SUBSAMPLES 4
+
+static float specularverts[SPECULAR_SUBSAMPLES * 32 * 3 * SPEC_FLOATS];
+
+static const float specularoffset[SPECULAR_SUBSAMPLES][2] =
+{
+  { -0.25f, -0.25f },
+  {  0.25f, -0.25f },
+  { -0.25f,  0.25f },
+  {  0.25f,  0.25f }
+};
 
 /* Normal-map coordinate of each hull vertex.  It depends on the hull only, so
    it is rebuilt once per object rather than once per light per triangle. */
@@ -607,13 +624,22 @@ static void speclightvector(float *out, float *lightpos, float *p)
 
 static void renderobjectspecular_gles(int objectnum)
 {
-  int count, lightcount;
+  int count, lightcount, sample, samples;
   float vec[3];
   float scale;
   float spectint[4];
+  float pixel;
 
   if (frame.numoflights < 1)
     return;
+
+  samples = config.specularaa ? SPECULAR_SUBSAMPLES : 1;
+
+  /* One pixel in world units.  The world box is 2 * (0.75 * view.zoom) units
+     tall and spans the whole render height, so this is the same factor for
+     every aspect mode.  It converts the sub-pixel offsets above into world
+     space (objects are drawn with rotation and translation only, no scale). */
+  pixel = (view.zoom * 1.5f) / (float)windowinfo.resolutiony;
 
   /* Hull normals do not depend on the light. */
   for (count = 0; count < 32; count++)
@@ -662,41 +688,56 @@ static void renderobjectspecular_gles(int objectnum)
       speclightvector(specularcol[count], frame.light[lightcount].position,
                       objectrender[objectnum].vertex[count]);
 
-    /* Same fan as the immediate-mode loop below: rim, next rim, centre. */
-    for (count = 0; count < 32; count++)
+    /* Same fan as the immediate-mode loop below: rim, next rim, centre.
+       With specularaa on, the whole fan is emitted once per sub-pixel offset
+       and every copy is displaced by a fraction of a pixel.  Only the
+       positions move; colours and normal-map coordinates are shared. */
+    for (sample = 0; sample < samples; sample++)
     {
-      float *vtx = specularverts + count * 3 * SPEC_FLOATS;
-      int next   = (count + 1) & 31;
+      float ox = 0.0f;
+      float oy = 0.0f;
 
-      vtx[0] = objectrender[objectnum].vertex[count][0];
-      vtx[1] = objectrender[objectnum].vertex[count][1];
-      vtx[2] = objectrender[objectnum].vertex[count][2];
-      vtx[3] = specularcol[count][0];
-      vtx[4] = specularcol[count][1];
-      vtx[5] = specularcol[count][2];
-      vtx[6] = 0.0f;
-      vtx[7] = specularuv[count][0];
-      vtx[8] = specularuv[count][1];
+      if (samples > 1)
+      {
+        ox = specularoffset[sample][0] * pixel;
+        oy = specularoffset[sample][1] * pixel;
+      }
 
-      vtx[9]  = objectrender[objectnum].vertex[next][0];
-      vtx[10] = objectrender[objectnum].vertex[next][1];
-      vtx[11] = objectrender[objectnum].vertex[next][2];
-      vtx[12] = specularcol[next][0];
-      vtx[13] = specularcol[next][1];
-      vtx[14] = specularcol[next][2];
-      vtx[15] = 0.0f;
-      vtx[16] = specularuv[next][0];
-      vtx[17] = specularuv[next][1];
+      for (count = 0; count < 32; count++)
+      {
+        float *vtx = specularverts + ((sample * 32) + count) * 3 * SPEC_FLOATS;
+        int next   = (count + 1) & 31;
 
-      vtx[18] = objectrender[objectnum].vertex[32][0];
-      vtx[19] = objectrender[objectnum].vertex[32][1];
-      vtx[20] = objectrender[objectnum].vertex[32][2];
-      vtx[21] = specularcol[32][0];
-      vtx[22] = specularcol[32][1];
-      vtx[23] = specularcol[32][2];
-      vtx[24] = 0.0f;
-      vtx[25] = 0.5f;
-      vtx[26] = 0.5f;
+        vtx[0] = objectrender[objectnum].vertex[count][0] + ox;
+        vtx[1] = objectrender[objectnum].vertex[count][1] + oy;
+        vtx[2] = objectrender[objectnum].vertex[count][2];
+        vtx[3] = specularcol[count][0];
+        vtx[4] = specularcol[count][1];
+        vtx[5] = specularcol[count][2];
+        vtx[6] = 0.0f;
+        vtx[7] = specularuv[count][0];
+        vtx[8] = specularuv[count][1];
+
+        vtx[9]  = objectrender[objectnum].vertex[next][0] + ox;
+        vtx[10] = objectrender[objectnum].vertex[next][1] + oy;
+        vtx[11] = objectrender[objectnum].vertex[next][2];
+        vtx[12] = specularcol[next][0];
+        vtx[13] = specularcol[next][1];
+        vtx[14] = specularcol[next][2];
+        vtx[15] = 0.0f;
+        vtx[16] = specularuv[next][0];
+        vtx[17] = specularuv[next][1];
+
+        vtx[18] = objectrender[objectnum].vertex[32][0] + ox;
+        vtx[19] = objectrender[objectnum].vertex[32][1] + oy;
+        vtx[20] = objectrender[objectnum].vertex[32][2];
+        vtx[21] = specularcol[32][0];
+        vtx[22] = specularcol[32][1];
+        vtx[23] = specularcol[32][2];
+        vtx[24] = 0.0f;
+        vtx[25] = 0.5f;
+        vtx[26] = 0.5f;
+      }
     }
 
     subtractvectors(vec, frame.light[lightcount].position, objectrender[objectnum].vertex[32]);
@@ -705,24 +746,30 @@ static void renderobjectspecular_gles(int objectnum)
       scale = 1.0f;
     scalevector(vec, frame.light[lightcount].color, scale);
 
-    spectint[0] = vec[0];
-    spectint[1] = vec[1];
-    spectint[2] = vec[2];
+    /* Divided by the sample count so the copies sum back to the single-pass
+       brightness where all of them pass the alpha test.  Alpha stays 1: it is
+       what the alpha test reads, not part of the colour. */
+    spectint[0] = vec[0] / (float)samples;
+    spectint[1] = vec[1] / (float)samples;
+    spectint[2] = vec[2] / (float)samples;
     spectint[3] = 1.0f;
     glActiveTextureARB(GL_TEXTURE1_ARB);
     glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, spectint);
 
-    /* The dot lands in alpha; the alpha test keeps only the highlight, which
-       is what makes the spot sharp and round as on the desktop. */
+    /* The dot lands in alpha; the alpha test keeps only the saturated part of
+       the gradient, which is what the desktop build does and is why the spot
+       has a hard, unantialiased edge.  With specularaa on this is unchanged -
+       the antialiasing comes from the sub-pixel copies above, each carrying a
+       quarter of the tint, so a rim pixel that passes in one, two or three of
+       them is a quarter, half or three quarters as bright. */
     glEnable(GL_ALPHA_TEST);
     glAlphaFunc(GL_GREATER, 31.0f / 32.0f);
+    glBlendFunc(GL_ONE, GL_ONE);
 
     glEnable(GL_STENCIL_TEST);
     glStencilMask((1 << lightcount));
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
     glStencilFunc(GL_NOTEQUAL, (1 << lightcount), (1 << lightcount));
-
-    glBlendFunc(GL_ONE, GL_ONE);
 
     glClientActiveTexture(GL_TEXTURE0);
     glEnableClientState(GL_VERTEX_ARRAY);
@@ -739,7 +786,7 @@ static void renderobjectspecular_gles(int objectnum)
     glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
     glClientActiveTexture(GL_TEXTURE0);
 
-    glDrawArrays(GL_TRIANGLES, 0, 32 * 3);
+    glDrawArrays(GL_TRIANGLES, 0, samples * 32 * 3);
 
     glDisableClientState(GL_COLOR_ARRAY);
     glDisableClientState(GL_VERTEX_ARRAY);

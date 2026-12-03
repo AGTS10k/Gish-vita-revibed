@@ -46,10 +46,11 @@ typedef struct
   int turbomode;
   int lighting;
   int shadows;
+  int specular;
+  int specularaa;
   int warpzonepixelation;
   int fpslimiter;
   int frameinterpolation;
-  int specular;
   int msaa;
   int sound;
   int music;
