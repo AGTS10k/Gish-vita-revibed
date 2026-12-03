@@ -197,12 +197,15 @@ void setuplightingtextures(void)
   free(texture[texturenum].rgba[0]);
   texture[texturenum].rgba[0] = (unsigned int *)malloc(texture[texturenum].sizex * texture[texturenum].sizey * 4);
 
-  /* The light colour is uploaded into this 1x1 texture with glTexSubImage2D()
-     every frame.  ES 1.1 rejects an RGBA upload into an RGB texture, and when
-     that happens the texel keeps whatever this malloc held, so every light
-     draws the same arbitrary colour at full strength.  The format has to match
-     the upload, and the texel is zeroed so a rejected upload shows nothing
-     instead of a random blob. */
+  /* The local light colour used to be uploaded into this 1x1 texture with
+     glTexSubImage2D() every frame, once per light.  ES 1.1 rejects an RGBA
+     upload into an RGB texture, and when that happens the texel keeps
+     whatever this malloc held, so every light draws the same arbitrary
+     colour at full strength.  The format has to match the upload, and the
+     texel is zeroed so a rejected upload shows nothing instead of a random
+     blob.  The GLES specular pass no longer samples this texture at all (it
+     passes the colour to the combiner as a texture-env constant instead), but
+     the desktop path below still uses it. */
   texture[texturenum].rgba[0][0] = 0;
 #if defined(GLES)
   texture[texturenum].format    = GL_RGBA;
@@ -607,7 +610,7 @@ static void renderobjectspecular_gles(int objectnum)
   int count, lightcount;
   float vec[3];
   float scale;
-  char tempcolor[4];
+  float spectint[4];
 
   if (frame.numoflights < 1)
     return;
@@ -627,6 +630,31 @@ static void renderobjectspecular_gles(int objectnum)
   glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_DOT3_RGBA);
   glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_RGB, GL_TEXTURE);
   glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_RGB, GL_PRIMARY_COLOR);
+
+  /* Unit 1 multiplies that dot by the light's tint.  The tint is a
+     texture-env constant, not a texture: it is a plain per-unit RGBA value
+     that goes straight into the combiner hardware, so a light now costs one
+     glTexEnvfv() instead of a 1x1 texture upload.  The upload was the
+     problem - the driver services a full-size sub-upload by allocating fresh
+     device memory and copying into it asynchronously, and it does not
+     initialise that memory first, so a fan drawn before the copy landed read
+     garbage and the highlight flashed.  A constant cannot be read
+     half-written.
+
+     The seed desktop pass used a 1x1 texture only because glColor is already
+     carrying the per-vertex light direction; the value it stored is exactly
+     this light colour * min(1, intensity / distance^2).  Alpha stays 1 so the
+     alpha test still sees the raw dot. */
+  glActiveTextureARB(GL_TEXTURE1_ARB);
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, texture[335].glname);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+  glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_MODULATE);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_RGB, GL_PREVIOUS);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_RGB, GL_CONSTANT);
+  glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_MODULATE);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_ALPHA, GL_PREVIOUS);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_ALPHA, GL_CONSTANT);
 
   for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
   {
@@ -671,23 +699,18 @@ static void renderobjectspecular_gles(int objectnum)
       vtx[26] = 0.5f;
     }
 
-    /* Unit 1 carries this light's colour in a 1x1 texture. */
-    glActiveTextureARB(GL_TEXTURE1_ARB);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, texture[335].glname);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-
     subtractvectors(vec, frame.light[lightcount].position, objectrender[objectnum].vertex[32]);
     scale = frame.light[lightcount].intensity / (vec[0] * vec[0] + vec[1] * vec[1]);
     if (scale > 1.0f)
       scale = 1.0f;
     scalevector(vec, frame.light[lightcount].color, scale);
 
-    tempcolor[0] = vec[0] * 255.0f;
-    tempcolor[1] = vec[1] * 255.0f;
-    tempcolor[2] = vec[2] * 255.0f;
-    tempcolor[3] = 255;
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, tempcolor);
+    spectint[0] = vec[0];
+    spectint[1] = vec[1];
+    spectint[2] = vec[2];
+    spectint[3] = 1.0f;
+    glActiveTextureARB(GL_TEXTURE1_ARB);
+    glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, spectint);
 
     /* The dot lands in alpha; the alpha test keeps only the highlight, which
        is what makes the spot sharp and round as on the desktop. */
@@ -709,7 +732,8 @@ static void renderobjectspecular_gles(int objectnum)
     glColorPointer(4, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 3);
     glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
 
-    /* 1x1 texture on unit 1: any coordinate samples it */
+    /* Unit 1 does not sample its texture any more; the coordinates cost
+       nothing to keep and the vertex layout stays as it was. */
     glClientActiveTexture(GL_TEXTURE1);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
@@ -734,6 +758,7 @@ static void renderobjectspecular_gles(int objectnum)
      be modulated by it (the per-object lighting pass re-enables it). */
   glActiveTextureARB(GL_TEXTURE1_ARB);
   glBindTexture(GL_TEXTURE_2D, texture[332].glname);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
   glDisable(GL_TEXTURE_2D);
   glActiveTextureARB(GL_TEXTURE0_ARB);
   glEnable(GL_TEXTURE_2D);
