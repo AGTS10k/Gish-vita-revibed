@@ -305,6 +305,9 @@ void gameloop(void)
     perf_leveltiles = 0;
     perf_leveldraws = 0;
     perf_levelflush = 0;
+    /* specular counters accumulate over the whole report window; only the
+       per-frame total is zeroed here, so the peak stays per-frame */
+    perf_spec_frame_ticks = 0;
 #endif
 
     /* Music streaming: exactly one call per frame, at the top of the frame,
@@ -1178,6 +1181,10 @@ void gameloop(void)
           perf_maxrenders = numofobjectrenders;
         if (frame.numoflights > perf_maxlights)
           perf_maxlights = frame.numoflights;
+        /* specular pass: perf_spec_frame_ticks is just this frame, while
+           perf_spec_ticks accumulates over the whole report window */
+        if (perf_spec_frame_ticks > perf_spec_peak_ticks)
+          perf_spec_peak_ticks = perf_spec_frame_ticks;
         /* One report every 5 s, not every 1 s: a report costs ~14 ms of one
            frame (stderr -> Cat-A-Log socket writes), i.e. a visible hitch. */
         if (perf_end - perf_window >= perf_freq * 5)
@@ -1218,6 +1225,22 @@ void gameloop(void)
                     k * (double)perf_sec_max[4], k * (double)perf_sec_max[6],
                     k * (double)perf_sec_max[8], k * (double)perf_sec_max[9],
                     k * (double)perf_sec_max[11], k * (double)perf_sec_max[10]);
+          /* Specular pass, previously invisible inside the "obj" slot.  The
+             two split figures are the CPU array build and the driver call; the
+             sample count is 0 when Speculars is off, 1 with AA off, 4 with the
+             2x2 supersampling on, so an Options toggle is visible in the line
+             without needing two builds. */
+          PERF_EMIT("SPEC ms/frame %.2f (max %.2f, %.1f%% frame) | build %.2f draw %.2f | objs %.1f pairs %.1f draws %.1f verts %.0f | samples %d\n",
+                    k * (double)perf_spec_ticks / n,
+                    k * (double)perf_spec_peak_ticks,
+                    avg > 0.0 ? 100.0 * (k * (double)perf_spec_ticks / n) / avg : 0.0,
+                    k * (double)perf_spec_build_ticks / n,
+                    k * (double)perf_spec_draw_ticks / n,
+                    (double)perf_spec_objs / n,
+                    (double)perf_spec_pairs / n,
+                    (double)perf_spec_draws / n,
+                    (double)perf_spec_verts / n,
+                    config.specular ? (config.specularaa ? 4 : 1) : 0);
           PERF_EMIT("SIM2 ms/step objworld %.2f objobj %.2f bonds %.2f parts %.2f | cycle %.2f check %.2f ttl %.2f | sprite %.2f boss %.2f dmg %.2f | logic %.2f | sum %.2f\n",
                     sv[PERFSIM_OBJWORLD], sv[PERFSIM_OBJOBJ], sv[PERFSIM_BONDS], sv[PERFSIM_PARTICLES],
                     sv[PERFSIM_CYCLE], sv[PERFSIM_CHECKBONDS], sv[PERFSIM_OBJTTL],
@@ -1263,6 +1286,12 @@ void gameloop(void)
           perf_maxobjs = perf_maxbonds = perf_maxparts = 0;
           perf_maxleveltiles = perf_maxleveldraws = perf_maxlevelflush = 0;
           perf_maxrenders = perf_maxlights = 0;
+          perf_spec_ticks       = 0;
+          perf_spec_frame_ticks = 0;
+          perf_spec_peak_ticks  = 0;
+          perf_spec_build_ticks = 0;
+          perf_spec_draw_ticks  = 0;
+          perf_spec_objs = perf_spec_pairs = perf_spec_draws = perf_spec_verts = 0;
           for (i = 0; i < 12; i++)
             perf_sec[i] = perf_sec_max[i] = 0;
           for (i = 0; i < PERFSIM_SLOTS; i++)

@@ -117,6 +117,19 @@ extern long long          perf_bond_temps;  /* sum of physicstemp.numofbonds */
 extern long long          perf_bond_itcnt[PERFBOND_TYPES];
 void                      perf_bond_start(void);
 void                      perf_bond_probe(int slot);
+
+/* Specular-pass counters, defined in lighting.c where the pass lives and
+   reported on the SPEC line in game.c.  Only meaningful with
+   GISH_INSTRUMENT; the whole block disappears in a release build. */
+extern unsigned long long perf_spec_ticks;       /* whole pass, all objects  */
+extern unsigned long long perf_spec_frame_ticks; /* this frame, for the peak */
+extern unsigned long long perf_spec_peak_ticks;  /* worst single frame       */
+extern unsigned long long perf_spec_build_ticks; /* light calc + vertex fill */
+extern unsigned long long perf_spec_draw_ticks;  /* state setup + draw call  */
+extern int                perf_spec_objs;        /* objects entering the pass */
+extern int                perf_spec_pairs;       /* object x light fans drawn */
+extern int                perf_spec_draws;       /* glDrawArrays calls        */
+extern int                perf_spec_verts;       /* vertices submitted        */
 #else
 #define perf_bond_start()  ((void)0)
 #define perf_bond_probe(s) ((void)0)

@@ -37,6 +37,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <math.h>
 #include <stdlib.h>
 
+#if defined(GISH_INSTRUMENT)
+#include "../sdl/sdl.h"
+#endif
+
 void setuplightingtextures(void)
 {
   int count, count2;
@@ -575,6 +579,32 @@ static float specularuv[32][2];
    per vertex instead of one per triangle. */
 static float specularcol[33][3];
 
+#if defined(GISH_INSTRUMENT)
+/* ---------------------------------------------------------------------------
+   PERF INSTRUMENTATION (temporary) - specular pass.
+
+   renderobjectspecular() runs inside renderobjects(), so its cost used to be
+   hidden inside the single "obj" PERF slot.  These counters are accumulated
+   for every call in a frame and emitted on the SPEC line from game.c; a
+   release build compiles all of them out.
+
+   ticks are CPU time: light-vector/vertex-array construction plus the time
+   spent inside the driver calls, not GPU execution time.  The split between
+   build and draw is what shows whether the 4x geometry of specular AA is
+   costing CPU or submission; the peak is the worst single frame in the
+   report window, i.e. the number that matches a dropped frame.
+   --------------------------------------------------------------------------- */
+unsigned long long perf_spec_ticks;      /* whole pass, all objects       */
+unsigned long long perf_spec_frame_ticks;/* same, one frame only          */
+unsigned long long perf_spec_peak_ticks; /* worst single frame            */
+unsigned long long perf_spec_build_ticks;/* light calc + vertex fill      */
+unsigned long long perf_spec_draw_ticks; /* state setup + glDrawArrays    */
+int                perf_spec_objs;       /* objects that entered the pass */
+int                perf_spec_pairs;      /* object x light fans drawn     */
+int                perf_spec_draws;      /* glDrawArrays calls            */
+int                perf_spec_verts;      /* vertices submitted            */
+#endif
+
 /* Edge normal of the hull at vertex i, mapped into the normal map's 0..1
    range - the same expression the desktop loop uses. */
 static void specularnormal(float *out, float vertex[][3], int i)
@@ -629,11 +659,17 @@ static void renderobjectspecular_gles(int objectnum)
   float scale;
   float spectint[4];
   float pixel;
+#if defined(GISH_INSTRUMENT)
+  Uint64 spec_t0, spec_t1;
+#endif
 
   if (frame.numoflights < 1)
     return;
 
   samples = config.specularaa ? SPECULAR_SUBSAMPLES : 1;
+#if defined(GISH_INSTRUMENT)
+  perf_spec_objs++;
+#endif
 
   /* One pixel in world units.  The world box is 2 * (0.75 * view.zoom) units
      tall and spans the whole render height, so this is the same factor for
@@ -684,6 +720,9 @@ static void renderobjectspecular_gles(int objectnum)
 
   for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
   {
+#if defined(GISH_INSTRUMENT)
+    spec_t0 = SDL_GetPerformanceCounter();
+#endif
     for (count = 0; count < 33; count++)
       speclightvector(specularcol[count], frame.light[lightcount].position,
                       objectrender[objectnum].vertex[count]);
@@ -740,6 +779,11 @@ static void renderobjectspecular_gles(int objectnum)
       }
     }
 
+#if defined(GISH_INSTRUMENT)
+    spec_t1              = SDL_GetPerformanceCounter();
+    perf_spec_build_ticks += spec_t1 - spec_t0;
+#endif
+
     subtractvectors(vec, frame.light[lightcount].position, objectrender[objectnum].vertex[32]);
     scale = frame.light[lightcount].intensity / (vec[0] * vec[0] + vec[1] * vec[1]);
     if (scale > 1.0f)
@@ -787,6 +831,12 @@ static void renderobjectspecular_gles(int objectnum)
     glClientActiveTexture(GL_TEXTURE0);
 
     glDrawArrays(GL_TRIANGLES, 0, samples * 32 * 3);
+#if defined(GISH_INSTRUMENT)
+    perf_spec_pairs++;
+    perf_spec_draws++;
+    perf_spec_verts += samples * 32 * 3;
+    perf_spec_draw_ticks += SDL_GetPerformanceCounter() - spec_t1;
+#endif
 
     glDisableClientState(GL_COLOR_ARRAY);
     glDisableClientState(GL_VERTEX_ARRAY);
@@ -814,8 +864,19 @@ static void renderobjectspecular_gles(int objectnum)
 
 void renderobjectspecular(int objectnum)
 {
-  if (config.specular)
+  if (!config.specular)
+    return;
+#if defined(GISH_INSTRUMENT)
+  {
+    Uint64 t0 = SDL_GetPerformanceCounter();
     renderobjectspecular_gles(objectnum);
+    Uint64 dt = SDL_GetPerformanceCounter() - t0;
+    perf_spec_ticks += dt;
+    perf_spec_frame_ticks += dt;
+  }
+#else
+  renderobjectspecular_gles(objectnum);
+#endif
 }
 #else
 
