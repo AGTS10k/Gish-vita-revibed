@@ -797,9 +797,20 @@ void gameloop(void)
     {
       setupframelighting();
     }
-    else if (fix_boss_logic_when_lights_off)
-    { // cave6.lvl boss
-      setupframelighting_fix_cave6_boss();
+    else
+    {
+      /* Lighting off: drop the last lit frame's light list before anything
+         reads it.  setupframelighting() is the only place that refills it, so
+         without this a switch to Off between levels (Options menu) left the
+         previous level's lights in place and the level light passes and
+         rendershadows() kept drawing them.  A fresh process starts with this
+         list zeroed, which is why Off only worked after a relaunch. */
+      frame.numoflights = 0;
+
+      if (fix_boss_logic_when_lights_off)
+      { // cave6.lvl boss
+        setupframelighting_fix_cave6_boss();
+      }
     }
     PERF_SEC(1);
 

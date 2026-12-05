@@ -244,6 +244,13 @@ void setupframelighting_fix_cave6_boss(void)
             */
             // copyvector(frame.light[frame.numoflights].color,object[count].lightcolor);
             // frame.light[frame.numoflights].intensity=object[count].lightintensity;
+            /* boss.c only needs the light count.  Zero the rest of the entry
+               so a mid-session switch to Lighting Off cannot render the data
+               left behind by an earlier lit frame; this matches the zeroed
+               state a fresh process starts with. */
+            zerovector(frame.light[frame.numoflights].position);
+            zerovector(frame.light[frame.numoflights].color);
+            frame.light[frame.numoflights].intensity = 0.0f;
             frame.numoflights++;
           }
         }
