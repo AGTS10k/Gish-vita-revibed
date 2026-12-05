@@ -23,6 +23,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 void gamelogic(void);
 void gamedisplay(void);
+void hudpushleft(void);
+void hudpushright(void);
+void hudpop(void);
 void drawtextbitmap(int x, int y, int sizex, int sizey);
 void drawkeybitmap(int x, int y, int sizex, int sizey, int keynum, int keyhighlight, int keyhighlight2);
 void drawkeybitmap2(int x, int y, int sizex, int sizey, int keynum, int highlight);

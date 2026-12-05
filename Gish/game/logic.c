@@ -36,6 +36,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../input/keyboard.h"
 #include "../menu/menu.h"
 #include "../physics/particle.h"
+#include "../sdl/event.h"
 #include "../video/opengl.h"
 #include "../video/text.h"
 
@@ -51,6 +52,61 @@ int YtxtButtonRow3    = 424;
 int YtxtButtonRow2    = 408;
 int YtxtButtonRow1    = 392;
 int YtxtActionButtons = 400;
+
+/* Expand mode (keepaspect=2) draws the HUD in its centred 4:3 strip, which
+   leaves a 117.5px band on each side of the 960px screen.  These helpers slide
+   an edge-anchored group outward by one band, in eye space, so it keeps its
+   original 4:3 margin but hugs the real screen edge.  In every other mode
+   hudfrustumscale is 1.0 and they do nothing, so the 4:3 HUD is unchanged.
+   Versus matches force keepaspect back to 1 (vsmode.c) and call
+   setupviewport(), so they stay centred there too.
+
+   The band is rounded to whole pixels: the level 1 tutorial legend is drawn
+   with 1:1 pixel-snapped glyphs and the font is GL_LINEAR, so a half-pixel
+   shift would blur it.  725 is the 4:3 width setupviewport() uses.
+
+   setuptextdisplay() leaves GL_TEXTURE as the current matrix mode, and the
+   matrix commands act on the current mode, so the shift must select the
+   modelview first and put the mode back afterwards (same pattern as the
+   expand-mode border and fades in game.c). */
+static float hudbandshift(void)
+{
+  int bandpx = (windowinfo.resolutionx - 725) / 2;
+
+  return (float)bandpx * 2.0f / 725.0f;
+}
+
+void hudpushleft(void)
+{
+  if (hudfrustumscale <= 1.0f)
+    return;
+
+  glMatrixMode(GL_MODELVIEW);
+  glPushMatrix();
+  glTranslatef(-hudbandshift(), 0.0f, 0.0f);
+  glMatrixMode(GL_TEXTURE);
+}
+
+void hudpushright(void)
+{
+  if (hudfrustumscale <= 1.0f)
+    return;
+
+  glMatrixMode(GL_MODELVIEW);
+  glPushMatrix();
+  glTranslatef(hudbandshift(), 0.0f, 0.0f);
+  glMatrixMode(GL_TEXTURE);
+}
+
+void hudpop(void)
+{
+  if (hudfrustumscale <= 1.0f)
+    return;
+
+  glMatrixMode(GL_MODELVIEW);
+  glPopMatrix();
+  glMatrixMode(GL_TEXTURE);
+}
 
 void gamelogic(void)
 {
@@ -660,6 +716,7 @@ void gamedisplay(void)
   }
   if (level.gametype == GAMETYPE_CAMPAIGN || level.gametype == GAMETYPE_COLLECTION)
   {
+    hudpushleft();
     drawbackground(720, 16, 0, 48, 48, 640, 480);
 
     red   = 1.0f;
@@ -673,6 +730,7 @@ void gamedisplay(void)
       blue = 1.0f;
     drawtext("/i", 0, 0, 0, red, green, blue, 1.0f, object[0].hitpoints / 10);
     drawtextbitmap(64, 12, 24, 24);
+    hudpop();
 #if defined(GLES)
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 #else
@@ -684,6 +742,7 @@ void gamedisplay(void)
     {
       if (!game.bosslevel)
       {
+        hudpushright();
         drawtext("/i", 0, 0, 0, 1.0f, 1.0f, 1.0f, 1.0f, game.score[0]);
         drawtextbitmap((608 | TEXT_END), 10, 20, 20);
         if (game.combo > 2)
@@ -693,12 +752,15 @@ void gamedisplay(void)
             red = 1.0f;
           drawtext(TXT_COMBO " x/i", (608 | TEXT_END), 30, 16, 1.0f, 1.0f, 1.0f, red, game.combo - 1);
         }
+        hudpop();
       }
+      hudpushleft();
       if (!mappack.active)
         drawtext("/i", 0, 0, 0, 1.0f, 1.0f, 1.0f, 1.0f, game.numoflives);
       else
         drawtext("/i", 0, 0, 0, 1.0f, 1.0f, 1.0f, 1.0f, playermappack[playernum].numoflives);
       drawtextbitmap((40 | TEXT_CENTER), 38, 16, 16);
+      hudpop();
 
       if (game.dialog > 0)
       {
@@ -1170,11 +1232,13 @@ void gamedisplay(void)
     }
     if (level.gametype == GAMETYPE_COLLECTION)
     {
+      hudpushright();
       drawbackground(722, 528, 0, 96, 48, 640, 480);
 
       drawtext("/i///i", 0, 0, 0, 1.0f, 1.0f, 1.0f, 1.0f, game.bonus[5] + game.bonus[6] + game.bonus[7],
                game.numofbonus[5] + game.numofbonus[6] + game.numofbonus[7]);
       drawtextbitmap((576 | TEXT_END), 16, 16, 16);
+      hudpop();
 
       if (game.startdelay != 0)
         drawtext(TXT_GETREADY, (320 | TEXT_CENTER), (240 | TEXT_END), 24, 1.0f, 1.0f, 0.0f, 1.0f);
@@ -1473,6 +1537,7 @@ void gamedisplay(void)
          on the right, mirrored from the keyboard-era layout (the pad cluster
          was at 526/536/546 with the actions starting at 60).  The action
          spacing below is unchanged: 96, 96, 112. */
+      hudpushleft();
       drawtext(TXT_TUTORIAL_MOVEMENT, (104 | TEXT_CENTER), (YtxtMove | TEXT_CENTER), 16, 0.75f, 0.75f, 0.75f, 1.0f);
       drawkeybitmap((94 | TEXT_CENTER), (YtxtButtonRow2 | TEXT_CENTER), 16, 16, control[0].button[KEYALIAS_LEFT],
                     keyhighlight, keyhighlight2);
@@ -1482,7 +1547,9 @@ void gamedisplay(void)
                     keyhighlight, keyhighlight2);
       drawkeybitmap((104 | TEXT_CENTER), (YtxtButtonRow1 | TEXT_CENTER), 16, 16, control[0].button[KEYALIAS_UP],
                     keyhighlight, keyhighlight2);
+      hudpop();
 
+      hudpushright();
       count = 276;
       drawtext(TXT_TUTORIAL_STICK, (count | TEXT_CENTER), (YtxtActionButtons | TEXT_CENTER), 16, 0.75f, 0.75f, 0.75f,
                1.0f);
@@ -1504,11 +1571,13 @@ void gamedisplay(void)
       drawkeybitmap((count | TEXT_CENTER), (YtxtButtonRow3 | TEXT_CENTER), 16, 16, control[0].button[KEYALIAS_HEAVY],
                     keyhighlight, keyhighlight2);
       count += 96;
+      hudpop();
     }
   }
   if (game.playreplay)
     if (keyboard[SCAN_K])
     {
+      hudpushright();
       drawtext(TXT_TUTORIAL_MOVEMENT, (536 | TEXT_CENTER), (YtxtMove | TEXT_CENTER), 16, 0.75f, 0.75f, 0.75f, 1.0f);
       keyhighlight = 0;
       if (object[0].axis[0] == -1.0f)
@@ -1530,7 +1599,9 @@ void gamedisplay(void)
         keyhighlight = 1;
       drawkeybitmap2((536 | TEXT_CENTER), (YtxtButtonRow1 | TEXT_CENTER), 16, 16, control[0].button[KEYALIAS_UP],
                      keyhighlight);
+      hudpop();
 
+      hudpushleft();
       count = 64;
       drawtext(TXT_TUTORIAL_STICK, (count | TEXT_CENTER), (YtxtActionButtons | TEXT_CENTER), 16, 0.75f, 0.75f, 0.75f,
                1.0f);
@@ -1564,6 +1635,7 @@ void gamedisplay(void)
       drawkeybitmap2((count | TEXT_CENTER), (YtxtButtonRow3 | TEXT_CENTER), 16, 16, control[0].button[KEYALIAS_HEAVY],
                      keyhighlight);
       count += 96;
+      hudpop();
     }
   textpixelsnap = 0;
 #ifndef GLES

@@ -1108,7 +1108,11 @@ void gameloop(void)
     }
 
     if (game.playreplay)
+    {
+      hudpushright();
       drawtext(TXT_REPLAY, (612 | TEXT_END), 64, 16, 1.0f, 1.0f, 0.0f, 1.0f);
+      hudpop();
+    }
 
     if (game.pause && game.exit == GAMEEXIT_NONE)
     {
