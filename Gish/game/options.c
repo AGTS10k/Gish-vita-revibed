@@ -432,11 +432,19 @@ void optionsmenu(void)
       createmenuitem(config.specular ? TXT_ON : TXT_OFF, 224, 164, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, specularchange);
 
+      /* Without lighting there are no specular highlights to draw, so while
+         Lighting is off both specular rows are dimmed and untargetable,
+         exactly like Shadows: MO_HIGHLIGHT 0 makes checkmenuitems() skip them
+         and drawmenuitems() draws them at 25%.  Their values are kept, so
+         switching Lighting back on restores the previous settings. */
+      if (!config.lighting)
+        setmenuitem(MO_HIGHLIGHT, 0);
+
       /* Specular AA depends on Speculars the way Shadows depends on Lighting:
          same dimming, same retained value, same MO_HIGHLIGHT 0. */
       createmenuitem(config.specularaa ? TXT_ON : TXT_OFF, 544, 164, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, specularaachange);
-      if (!config.specular)
+      if (!config.specular || !config.lighting)
         setmenuitem(MO_HIGHLIGHT, 0);
 
       createmenuitem(config.msaa ? TXT_ON : TXT_OFF, 320, 206, 16, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -469,8 +477,11 @@ void optionsmenu(void)
         drawtext(TXT_SHADOWS, 320, 148, 16, 0.75f, 0.75f, 0.75f, 1.0f);
       else
         drawtext(TXT_SHADOWS, 320, 148, 16, 0.25f, 0.25f, 0.25f, 1.0f);
-      drawtext(TXT_SPECULARS, 0, 164, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      if (config.specular)
+      if (config.lighting)
+        drawtext(TXT_SPECULARS, 0, 164, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      else
+        drawtext(TXT_SPECULARS, 0, 164, 16, 0.25f, 0.25f, 0.25f, 1.0f);
+      if (config.specular && config.lighting)
         drawtext(TXT_SPECULAR_AA, 320, 164, 16, 0.75f, 0.75f, 0.75f, 1.0f);
       else
         drawtext(TXT_SPECULAR_AA, 320, 164, 16, 0.25f, 0.25f, 0.25f, 1.0f);
