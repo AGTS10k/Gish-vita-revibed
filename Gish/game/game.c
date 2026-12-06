@@ -61,8 +61,16 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../video/text.h"
 #include "../video/texture.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
+
+#if defined(GISH_INSTRUMENT) && defined(__vita__)
+#include <psp2/kernel/sysmem.h>
+#include <psp2/power.h>
+#endif
 
 _view view;
 _game game;
@@ -162,10 +170,25 @@ void perf_bond_probe(int slot)
    blocking socket write costing ~2 ms, so six separate writes cost ~9 ms of
    one frame every second.  Lines are therefore formatted into one buffer and
    sent in a single fprintf. */
-static char perf_linebuf[2048];
+#if defined(GISH_INSTRUMENT)
+static char perf_linebuf[4096];
 static int  perf_linelen;
 
 static void perfreport(const char *text) { TO_DEBUG_LOG("%s", text); }
+
+/* One-off marker line, flushed immediately, so the log shows where a level
+   starts and ends instead of making us guess from the counters.  In a release
+   build game.h turns every call into a no-op, so this function is omitted. */
+void perf_mark(const char *fmt, ...)
+{
+  char    buf[256];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  TO_DEBUG_LOG("MARK %s\n", buf);
+}
+#endif
 
 /* append one perf line to the report buffer */
 #define PERF_EMIT(...)                                                                                                 \
@@ -179,6 +202,314 @@ static void perfreport(const char *text) { TO_DEBUG_LOG("%s", text); }
         perf_linelen = (int)sizeof(perf_linebuf) - 1;                                                                  \
     }                                                                                                                  \
   } while (0)
+
+/* Temporary diagnostic: measure the draw path the slow state actually uses.
+   The previous probe timed one draw per glFinish() and found nothing, so this
+   one queues a burst of draws and waits once at the end.  The decisive pair is
+   same64 (64 draws, one texture) against dist64 (64 draws, 64 different
+   textures): if only dist64 is slow, the cost is per texture switch, not per
+   draw and not per texel.  dist64d repeats it with the level-light state
+   (two units, stencil, additive blend).  bg12 draws the real 4x3 backdrop
+   with its twelve distinct tiles and bg1 the same geometry with one tile, so
+   the real background pass is compared directly with its own control.  Runs
+   once per report, after the swap, so the extra work never lands in a
+   measured frame. */
+typedef struct
+{
+  int         tex;     /* first texture index, -1 = untextured */
+  int         draws;   /* number of draws in the burst */
+  int         texstep; /* added to the texture index after each draw */
+  int         blend;
+  int         stencil;
+  int         dual;
+  int         bg; /* 4x3 full-screen tiles instead of one small quad */
+  const char *label;
+} _texprobe;
+
+static void perf_probe_textures(void)
+{
+  static const GLfloat pquad[8] = {-0.045f, -0.06f, 0.045f, -0.06f, 0.045f, 0.06f, -0.045f, 0.06f};
+  static const GLfloat ptex[8]  = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+  static const _texprobe probes[] = {
+      {-1, 1, 0, 0, 0, 0, 0, "none"},   {470, 1, 0, 0, 0, 0, 0, "470"},
+      {1, 64, 0, 0, 0, 0, 0, "same64"}, {1, 64, 1, 0, 0, 0, 0, "dist64"},
+      {1, 64, 1, 1, 1, 1, 0, "dist64d"}, {660, 12, 1, 0, 0, 0, 1, "bg12"},
+      {660, 12, 0, 0, 0, 0, 1, "bg1"},
+  };
+  GLfloat gquad[8];
+  Uint64  pfreq, pstart;
+  double  pms[sizeof(probes) / sizeof(probes[0])];
+  GLint   pvp[4] = {0, 0, 0, 0}, pbind = 0, pmm = 0;
+  GLboolean ptex2d, pblend, palpha, pstencil, pdepth, pscissor;
+  int count, i, dual, tnum, bg, gi;
+  float gx, gy;
+  const int nprobes = (int)(sizeof(probes) / sizeof(probes[0]));
+
+  pfreq = SDL_GetPerformanceFrequency();
+
+  glGetIntegerv(GL_MATRIX_MODE, &pmm);
+  glGetIntegerv(GL_VIEWPORT, pvp);
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &pbind);
+  ptex2d   = glIsEnabled(GL_TEXTURE_2D);
+  pblend   = glIsEnabled(GL_BLEND);
+  palpha   = glIsEnabled(GL_ALPHA_TEST);
+  pstencil = glIsEnabled(GL_STENCIL_TEST);
+  pdepth   = glIsEnabled(GL_DEPTH_TEST);
+  pscissor = glIsEnabled(GL_SCISSOR_TEST);
+
+  glDisable(GL_BLEND);
+  glDisable(GL_ALPHA_TEST);
+  glDisable(GL_STENCIL_TEST);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_SCISSOR_TEST);
+  glViewport(0, 0, 725, 544);
+
+  glMatrixMode(GL_PROJECTION);
+  glPushMatrix();
+  glLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);
+  glPushMatrix();
+  glLoadIdentity();
+  glMatrixMode(GL_TEXTURE);
+  glPushMatrix();
+  glLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);
+
+  glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+  glActiveTextureARB(GL_TEXTURE1_ARB);
+  glDisable(GL_TEXTURE_2D);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+
+  /* the stencil probes need a known buffer: NOTEQUAL 1 passes on 0 */
+  glStencilMask(~0);
+  glClearStencil(0);
+  glClear(GL_STENCIL_BUFFER_BIT);
+  glStencilMask(0);
+
+  for (count = 0; count < nprobes; count++)
+  {
+    dual = probes[count].dual;
+    bg   = probes[count].bg;
+
+    glFinish();
+    pstart = SDL_GetPerformanceCounter();
+
+    if (probes[count].blend)
+    {
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, dual ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+      glColor4f(1.0f, 1.0f, 1.0f, 0.5f);
+    }
+    else
+    {
+      glDisable(GL_BLEND);
+      glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+
+    if (probes[count].stencil)
+    {
+      glEnable(GL_STENCIL_TEST);
+      glStencilMask(1);
+      glStencilFunc(GL_NOTEQUAL, 1, 1);
+      glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+    }
+    else
+      glDisable(GL_STENCIL_TEST);
+
+    if (dual)
+    {
+      glActiveTextureARB(GL_TEXTURE1_ARB);
+      glEnable(GL_TEXTURE_2D);
+      glBindTexture(GL_TEXTURE_2D, texture[332].glname);
+      glClientActiveTexture(GL_TEXTURE1);
+      glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+      glTexCoordPointer(2, GL_FLOAT, 0, ptex);
+      glActiveTextureARB(GL_TEXTURE0_ARB);
+    }
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glTexCoordPointer(2, GL_FLOAT, 0, ptex);
+
+    for (i = 0; i < probes[count].draws; i++)
+    {
+      tnum = probes[count].tex + i * probes[count].texstep;
+
+      if (tnum < 0)
+        glDisable(GL_TEXTURE_2D);
+      else
+      {
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, texture[tnum].glname);
+      }
+
+      if (bg)
+      {
+        /* the real backdrop layout: four columns, three rows, full screen */
+        gi = i % 12;
+        gx = -1.0f + (float)(gi % 4) * 0.5f;
+        gy = -1.0f + (float)(gi / 4) * (2.0f / 3.0f);
+        gquad[0] = gx;
+        gquad[1] = gy;
+        gquad[2] = gx + 0.5f;
+        gquad[3] = gy;
+        gquad[4] = gx + 0.5f;
+        gquad[5] = gy + 2.0f / 3.0f;
+        gquad[6] = gx;
+        gquad[7] = gy + 2.0f / 3.0f;
+        glVertexPointer(2, GL_FLOAT, 0, gquad);
+      }
+      else
+        glVertexPointer(2, GL_FLOAT, 0, pquad);
+
+      glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+    }
+
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+
+    if (dual)
+    {
+      glClientActiveTexture(GL_TEXTURE1);
+      glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+      glClientActiveTexture(GL_TEXTURE0);
+      glActiveTextureARB(GL_TEXTURE1_ARB);
+      glDisable(GL_TEXTURE_2D);
+      glActiveTextureARB(GL_TEXTURE0_ARB);
+    }
+
+    glFinish();
+    pms[count] = 1000.0 * (double)(SDL_GetPerformanceCounter() - pstart) / (double)pfreq;
+  }
+
+  glDisable(GL_BLEND);
+  glDisable(GL_STENCIL_TEST);
+  glStencilMask(0);
+
+  glMatrixMode(GL_PROJECTION);
+  glPopMatrix();
+  glMatrixMode(GL_MODELVIEW);
+  glPopMatrix();
+  glMatrixMode(GL_TEXTURE);
+  glPopMatrix();
+  glMatrixMode((GLenum)pmm);
+
+  glViewport(pvp[0], pvp[1], pvp[2], pvp[3]);
+  glBindTexture(GL_TEXTURE_2D, (GLuint)pbind);
+  if (!ptex2d)
+    glDisable(GL_TEXTURE_2D);
+  if (pblend)
+    glEnable(GL_BLEND);
+  if (palpha)
+    glEnable(GL_ALPHA_TEST);
+  if (pstencil)
+    glEnable(GL_STENCIL_TEST);
+  if (pdepth)
+    glEnable(GL_DEPTH_TEST);
+  if (pscissor)
+    glEnable(GL_SCISSOR_TEST);
+
+  PERF_EMIT("PROBE ms none %.2f | 470 %.2f | same64 %.2f | dist64 %.2f | dist64d %.2f | bg12 %.2f | bg1 %.2f\n",
+            pms[0], pms[1], pms[2], pms[3], pms[4], pms[5], pms[6]);
+  PERF_EMIT("PROBE names %u/%u/%u\n",
+            (unsigned)texture[470].glname, (unsigned)texture[660].glname, (unsigned)texture[1].glname);
+}
+
+/* Temporary diagnostic: the GL state the next frame inherits, the clocks the
+   app is actually running at, and how much texture storage is in use.  Called
+   once per report, right after the swap, so it adds nothing measurable. */
+static void perf_emit_glstate(void)
+{
+  GLint   active = 0, matrixmode = 0, err = 0;
+  GLint   bind[3] = {0, 0, 0};
+  GLint   enabled[3] = {0, 0, 0};
+  GLint   env0 = 0, env1 = 0;
+  GLint   blendsrc = 0, blenddst = 0;
+  GLint   alphafunc = 0, stencilref = 0, stencilmask = 0, stencilwrite = 0;
+  GLint   viewport[4] = {0, 0, 0, 0}, scissor[4] = {0, 0, 0, 0};
+  GLboolean colormask[4] = {0, 0, 0, 0};
+  GLint   depthwrite = 0;
+  GLfloat alpharef = 0.0f;
+  int     count, texcount = 0;
+  unsigned long long texbytes = 0;
+
+  err = glGetError();
+  while (glGetError() != GL_NO_ERROR)
+    ;
+
+  glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+  glGetIntegerv(GL_MATRIX_MODE, &matrixmode);
+  for (count = 0; count < 3; count++)
+  {
+    glActiveTextureARB(GL_TEXTURE0_ARB + count);
+    enabled[count] = glIsEnabled(GL_TEXTURE_2D);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bind[count]);
+  }
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+  glGetTexEnviv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, &env0);
+  glActiveTextureARB(GL_TEXTURE1_ARB);
+  glGetTexEnviv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, &env1);
+  glActiveTextureARB((GLenum)active);
+
+  glGetIntegerv(GL_BLEND_SRC, &blendsrc);
+  glGetIntegerv(GL_BLEND_DST, &blenddst);
+  glGetIntegerv(GL_ALPHA_TEST_FUNC, &alphafunc);
+  glGetFloatv(GL_ALPHA_TEST_REF, &alpharef);
+  glGetIntegerv(GL_STENCIL_REF, &stencilref);
+  glGetIntegerv(GL_STENCIL_VALUE_MASK, &stencilmask);
+  glGetIntegerv(GL_STENCIL_WRITEMASK, &stencilwrite);
+  glGetIntegerv(GL_VIEWPORT, viewport);
+  glGetIntegerv(GL_SCISSOR_BOX, scissor);
+  glGetBooleanv(GL_COLOR_WRITEMASK, colormask);
+  glGetIntegerv(GL_DEPTH_WRITEMASK, &depthwrite);
+
+  for (count = 0; count < 2048; count++)
+    if (texture[count].sizex > 0 && texture[count].sizey > 0)
+    {
+      texcount++;
+      texbytes += (unsigned long long)texture[count].sizex * (unsigned long long)texture[count].sizey * 4ULL;
+    }
+
+  PERF_EMIT("STATE glerr %d act %d en %d%d%d bind %d/%d/%d env %d/%d | blend %d %d/%d alpha %d %.2f | stencil %d ref %d mask %x wr %x | depth %d wr %d | vp %d,%d,%d,%d sc %d | mm %d cm %d%d%d%d\n",
+            (int)err, (int)active,
+            (int)enabled[0], (int)enabled[1], (int)enabled[2],
+            (int)bind[0], (int)bind[1], (int)bind[2],
+            (int)env0, (int)env1,
+            (int)glIsEnabled(GL_BLEND), (int)blendsrc, (int)blenddst,
+            (int)glIsEnabled(GL_ALPHA_TEST), (double)alpharef,
+            (int)glIsEnabled(GL_STENCIL_TEST), (int)stencilref, (unsigned)stencilmask, (unsigned)stencilwrite,
+            (int)glIsEnabled(GL_DEPTH_TEST), (int)depthwrite,
+            (int)viewport[0], (int)viewport[1], (int)viewport[2], (int)viewport[3],
+            (int)glIsEnabled(GL_SCISSOR_TEST),
+            (int)matrixmode,
+            (int)colormask[0], (int)colormask[1], (int)colormask[2], (int)colormask[3]);
+  PERF_EMIT("STATE2 tex %d slots %.1f MB anims %d | hud %.3f area %d,%d zoom %.2f/%.2f | alpha func %d | scissor %d,%d,%d,%d\n",
+            texcount, (double)texbytes / (1024.0 * 1024.0), numofanimations,
+            (double)hudfrustumscale, renderareaw, renderareah,
+            (double)view.zoomx, (double)view.zoomy,
+            (int)alphafunc,
+            (int)scissor[0], (int)scissor[1], (int)scissor[2], (int)scissor[3]);
+#if defined(__vita__)
+  PERF_EMIT("CLOCK arm %d gpu %d xbar %d\n",
+            scePowerGetArmClockFrequency(), scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency());
+  {
+    SceKernelFreeMemorySizeInfo meminfo;
+    meminfo.size = sizeof(meminfo);
+    if (sceKernelGetFreeMemorySize(&meminfo) == 0)
+      PERF_EMIT("MEM free user %d KB cdram %d KB phycont %d KB\n", meminfo.size_user / 1024,
+                meminfo.size_cdram / 1024, meminfo.size_phycont / 1024);
+  }
+#endif
+
+  /* The synthetic probes below were informative while the state was unknown;
+     they turned out to measure the level's texture set, not the slow state, so
+     they are off and the GPUSEC line replaces them. */
+  if (0)
+    perf_probe_textures();
+}
 
 #else /* !GISH_INSTRUMENT */
 
@@ -270,6 +601,15 @@ void gameloop(void)
   static Uint64 perf_freq = 0, perf_prev = 0, perf_window = 0;
   static Uint64 perf_render = 0, perf_sim = 0, perf_sim_max = 0, perf_frame_max = 0;
   static Uint64 perf_sec[12], perf_sec_max[12], perf_tick = 0;
+  /* GPU-side timing: on a few frames per report each pass ends with glFinish(),
+     so the interval is "everything that pass asked the GPU to do", not just the
+     driver call time.  This is the only way to see work that the CPU queues and
+     never waits for. */
+  static Uint64 perf_sec_gpu[12], perf_sec_gpu_max[12];
+  static int    perf_gpu_frames = 0, perf_sync_frames = 0, perf_sync_active = 0;
+  /* per-sub-pass split of renderlevelback(), accumulated over the synced frames */
+  static Uint64 perf_lvlb_gpu[10];
+  static int    perf_lvlb_gputiles[10], perf_lvlb_gpudraws[10], perf_lvlb_gpubinds[10];
   static int perf_frames = 0, perf_steps = 0, perf_catchup = 0;
   static int perf_maxleveltiles, perf_maxleveldraws, perf_maxlevelflush;
   static int perf_maxrenders, perf_maxlights;
@@ -283,10 +623,20 @@ void gameloop(void)
 #define PERF_SEC(i)                                                                                                    \
   do                                                                                                                   \
   {                                                                                                                    \
-    Uint64 _pn = SDL_GetPerformanceCounter(), _pd = _pn - perf_tick;                                                   \
+    Uint64 _pn, _pd;                                                                                                   \
+    if (perf_sync_active)                                                                                              \
+      glFinish();                                                                                                      \
+    _pn = SDL_GetPerformanceCounter();                                                                                 \
+    _pd = _pn - perf_tick;                                                                                             \
     perf_sec[i] += _pd;                                                                                                \
     if (_pd > perf_sec_max[i])                                                                                         \
       perf_sec_max[i] = _pd;                                                                                           \
+    if (perf_sync_active)                                                                                              \
+    {                                                                                                                  \
+      perf_sec_gpu[i] += _pd;                                                                                          \
+      if (_pd > perf_sec_gpu_max[i])                                                                                   \
+        perf_sec_gpu_max[i] = _pd;                                                                                     \
+    }                                                                                                                  \
     perf_tick = _pn;                                                                                                   \
   } while (0)
 #endif
@@ -301,10 +651,29 @@ void gameloop(void)
     perf_now   = SDL_GetPerformanceCounter();
     perf_tick  = perf_now;
 
+    /* a synced frame waits for the GPU at every pass boundary */
+    perf_sync_active = (perf_sync_frames > 0);
+    if (perf_sync_active)
+    {
+      perf_sync_frames--;
+      perf_gpu_frames++;
+    }
+
     /* level pass counters are filled by render.c during this frame */
     perf_leveltiles = 0;
     perf_leveldraws = 0;
+    perf_levelbinds = 0;
     perf_levelflush = 0;
+    {
+      int _i;
+      for (_i = 0; _i < 10; _i++)
+      {
+        perf_lvlb_ticks[_i] = 0;
+        perf_lvlb_tiles[_i] = 0;
+        perf_lvlb_draws[_i] = 0;
+        perf_lvlb_binds[_i] = 0;
+      }
+    }
     /* specular counters accumulate over the whole report window; only the
        per-frame total is zeroed here, so the peak stays per-frame */
     perf_spec_frame_ticks = 0;
@@ -1183,6 +1552,17 @@ void gameloop(void)
       if (perf_prev != 0)
       {
         perf_frames++;
+        if (perf_sync_active)
+        {
+          int _i;
+          for (_i = 0; _i < 10; _i++)
+          {
+            perf_lvlb_gpu[_i] += perf_lvlb_ticks[_i];
+            perf_lvlb_gputiles[_i] += perf_lvlb_tiles[_i];
+            perf_lvlb_gpudraws[_i] += perf_lvlb_draws[_i];
+            perf_lvlb_gpubinds[_i] += perf_lvlb_binds[_i];
+          }
+        }
         if (frameus > perf_frame_max)
           perf_frame_max = frameus;
         /* PERF INSTRUMENTATION (temporary): peak scene/draw numbers */
@@ -1200,9 +1580,10 @@ void gameloop(void)
            perf_spec_ticks accumulates over the whole report window */
         if (perf_spec_frame_ticks > perf_spec_peak_ticks)
           perf_spec_peak_ticks = perf_spec_frame_ticks;
-        /* One report every 5 s, not every 1 s: a report costs ~14 ms of one
-           frame (stderr -> Cat-A-Log socket writes), i.e. a visible hitch. */
-        if (perf_end - perf_window >= perf_freq * 5)
+        /* One report every second: at 1 s the report's own ~20 ms cost is
+           noise next to the 50 ms frames we are chasing, and the extra
+           resolution is what lets us see a level start. */
+        if (perf_end - perf_window >= perf_freq * 1)
         {
           double k   = 1000.0 / (double)perf_freq;
           double n   = (double)perf_frames;
@@ -1240,6 +1621,81 @@ void gameloop(void)
                     k * (double)perf_sec_max[4], k * (double)perf_sec_max[6],
                     k * (double)perf_sec_max[8], k * (double)perf_sec_max[9],
                     k * (double)perf_sec_max[11], k * (double)perf_sec_max[10]);
+          /* GPU-side split of the same passes.  Only a few frames per report are
+             synced, so these are averages over those frames, not over the window.
+             A pass whose GPU figure is far above its PERF2 figure is one where
+             the CPU only queues work; a pass where both are high is one where
+             the driver is actually waiting. */
+          if (perf_gpu_frames > 0)
+          {
+            double g[12];
+            int    gi;
+            for (gi = 0; gi < 12; gi++)
+              g[gi] = k * (double)perf_sec_gpu[gi] / (double)perf_gpu_frames;
+            PERF_EMIT("GPUSEC n %d | bg %.2f light %.2f setup %.2f shad %.2f | lvlb %.2f obj %.2f lvl %.2f lvlf %.2f | "
+                      "rest %.2f pix %.2f | sum %.2f\n",
+                      perf_gpu_frames, g[0], g[1], g[2], g[3], g[4], g[6], g[8], g[9], g[10], g[11],
+                      g[0] + g[1] + g[2] + g[3] + g[4] + g[5] + g[6] + g[7] + g[8] + g[9] + g[10] + g[11]);
+          }
+          /* Which sub-pass of renderlevelback() carries the cost: the ambient
+             pass (one texture unit) or the per-light passes (two units,
+             stencil, additive blend). */
+          if (perf_gpu_frames > 0)
+          {
+            char lb[400];
+            int  ln = 0, li;
+            for (li = 0; li < 10; li++)
+            {
+              if (perf_lvlb_gputiles[li] == 0 && perf_lvlb_gpudraws[li] == 0 &&
+                  perf_lvlb_gpubinds[li] == 0)
+                continue;
+              ln += snprintf(lb + ln, sizeof(lb) - (size_t)ln, "%s%s%d %.2fms %dt %dd %db", ln ? " | " : "",
+                             li == 0 ? "amb" : "L", li == 0 ? 0 : li - 1,
+                             k * (double)perf_lvlb_gpu[li] / (double)perf_gpu_frames,
+                             perf_lvlb_gputiles[li] / perf_gpu_frames, perf_lvlb_gpudraws[li] / perf_gpu_frames,
+                             perf_lvlb_gpubinds[li] / perf_gpu_frames);
+              if (ln >= (int)sizeof(lb) - 48)
+                break;
+            }
+            PERF_EMIT("LVLBPASS mode %d | %s\n", perf_lvlb_mode, ln ? lb : "(none)");
+          }
+          /* Fixed-work CPU benchmarks: if these are slower in the slow state,
+             the machine itself is slow (contention or throttling), not the
+             game's code.  alu1M is a dependent integer chain (clock bound),
+             memcpy8MB is 16 x 512 KB copies (memory bound). */
+          {
+            static unsigned char cpu_a[512 * 1024], cpu_b[512 * 1024];
+            static volatile unsigned int cpu_sink;
+            Uint64       c0, c1, c2;
+            unsigned int acc = 12345u, ci;
+            int          m;
+            c0 = SDL_GetPerformanceCounter();
+            for (ci = 0; ci < 1000000u; ci++)
+              acc = acc * 1664525u + 1013904223u;
+            c1 = SDL_GetPerformanceCounter();
+            for (m = 0; m < 16; m++)
+              memcpy(cpu_b, cpu_a, sizeof(cpu_a));
+            c2 = SDL_GetPerformanceCounter();
+            cpu_sink = acc + cpu_b[0];
+            PERF_EMIT("CPUB alu1M %.2f | memcpy8MB %.2f\n", k * (double)(c1 - c0), k * (double)(c2 - c1));
+          }
+          /* re-arm: sync the next three frames */
+          for (i = 0; i < 12; i++)
+          {
+            perf_sec_gpu[i]     = 0;
+            perf_sec_gpu_max[i] = 0;
+          }
+          for (i = 0; i < 10; i++)
+          {
+            perf_lvlb_gpu[i]      = 0;
+            perf_lvlb_gputiles[i] = 0;
+            perf_lvlb_gpudraws[i] = 0;
+            perf_lvlb_gpubinds[i] = 0;
+          }
+          perf_gpu_frames  = 0;
+          perf_sync_frames = 3;
+          /* A/B cycling disabled for R10: keep normal rendering. */
+          perf_lvlb_mode = 0;
           /* Specular pass, previously invisible inside the "obj" slot.  The
              two split figures are the CPU array build and the driver call; the
              sample count is 0 when Speculars is off, 1 with AA off, 4 with the
@@ -1292,6 +1748,7 @@ void gameloop(void)
                     game.levelnum, (double)view.zoom, game.oldschool,
                     k * (double)perf_rep_prev, k * (double)perf_rep_max,
                     (unsigned)perf_tickms, perf_winms);
+          perf_emit_glstate();
           perfreport(perf_linebuf);
           perf_rep_prev = SDL_GetPerformanceCounter() - perf_rep0;
           if (perf_rep_prev > perf_rep_max)

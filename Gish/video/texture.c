@@ -84,6 +84,158 @@ void settexturefiltering(int nearest)
   }
 }
 
+/* Release one texture slot completely: the CPU-side mip/normal/gloss copies
+   and the GPU texture object itself.  glDeleteTextures is the part that
+   matters for the PVR driver: it frees the device-memory allocation (and any
+   ghost copy) instead of waiting for the slot to be overwritten by the next
+   level.  The GL name is regenerated immediately so the slot stays usable. */
+void unloadtexture(int texturenum)
+{
+  int count;
+
+  if (texturenum < 0 || texturenum >= 2048)
+    return;
+
+  for (count = 0; count < 16; count++)
+  {
+    free(texture[texturenum].rgba[count]);
+    texture[texturenum].rgba[count] = NULL;
+    free(texture[texturenum].normal[count]);
+    texture[texturenum].normal[count] = NULL;
+    free(texture[texturenum].gloss[count]);
+    texture[texturenum].gloss[count] = NULL;
+  }
+
+  if (texture[texturenum].glname)
+  {
+    glDeleteTextures(1, &texture[texturenum].glname);
+    glGenTextures(1, &texture[texturenum].glname);
+  }
+
+  if (texture[texturenum].glnamenormal)
+  {
+    glDeleteTextures(1, &texture[texturenum].glnamenormal);
+    texture[texturenum].glnamenormal = 0;
+  }
+
+  if (texture[texturenum].glnamegloss)
+  {
+    glDeleteTextures(1, &texture[texturenum].glnamegloss);
+    texture[texturenum].glnamegloss = 0;
+  }
+
+  texture[texturenum].sizex        = 0;
+  texture[texturenum].sizey        = 0;
+  texture[texturenum].mipmaplevels = 0;
+  texture[texturenum].format       = 0;
+  texture[texturenum].isalpha      = 0;
+  texture[texturenum].alphamap     = 0;
+  texture[texturenum].normalmap    = 0;
+  texture[texturenum].glossmap     = 0;
+  texture[texturenum].filename[0]  = 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Level-tile atlas
+
+   Every block texture in the shipped levels is exactly 32x32 RGBA (verified
+   by parsing sewer1/cave4/4bath.lvl).  On the Vita driver a pass that binds 80
+   different 32x32 textures costs ~34 ms, while the same 80 draws with one
+   texture cost ~4 ms: the cost is per distinct texture change, not per byte,
+   per draw or per bind call.  Packing the tiles into one texture turns each
+   pass into one bind.
+
+   Layout: 1024x512 RGBA, cells of 34x34 (one duplicated pixel around each
+   32x32 tile so GL_LINEAR cannot bleed into the neighbour), 30 columns x 15
+   rows = 450 cells; block numbers 0..255 fit.  Blocks whose texture is not
+   32x32 keep their own texture and the 0..1 UVs (custom levels).
+   --------------------------------------------------------------------------- */
+
+#define LEVELATLAS_W 1024
+#define LEVELATLAS_H 512
+#define LEVELATLAS_CELL 34
+#define LEVELATLAS_COLS 30
+#define LEVELATLAS_PAD 1
+
+int   levelatlas_ready;
+int   levelatlas_use[256];
+float levelatlas_uv[256][4];
+static unsigned int *levelatlas_pixels;
+
+int buildlevelatlas(void)
+{
+  int block, x, y, sx, sy, cellx, celly, used = 0;
+  _texture *atlas;
+
+  levelatlas_ready = 0;
+  memset(levelatlas_use, 0, sizeof(levelatlas_use));
+  for (block = 0; block < 256; block++)
+  {
+    levelatlas_uv[block][0] = 0.0f;
+    levelatlas_uv[block][1] = 0.0f;
+    levelatlas_uv[block][2] = 1.0f;
+    levelatlas_uv[block][3] = 1.0f;
+  }
+
+  if (levelatlas_pixels == NULL)
+    levelatlas_pixels = (unsigned int *)malloc((size_t)LEVELATLAS_W * LEVELATLAS_H * 4);
+  if (levelatlas_pixels == NULL)
+    return 0;
+
+  memset(levelatlas_pixels, 0, (size_t)LEVELATLAS_W * LEVELATLAS_H * 4);
+
+  for (block = 0; block < 256; block++)
+  {
+    if (texture[block].sizex != 32 || texture[block].sizey != 32)
+      continue;
+    if (texture[block].rgba[0] == NULL)
+      continue;
+
+    cellx = (block % LEVELATLAS_COLS) * LEVELATLAS_CELL;
+    celly = (block / LEVELATLAS_COLS) * LEVELATLAS_CELL;
+
+    for (y = -LEVELATLAS_PAD; y < 32 + LEVELATLAS_PAD; y++)
+      for (x = -LEVELATLAS_PAD; x < 32 + LEVELATLAS_PAD; x++)
+      {
+        sx = x < 0 ? 0 : (x > 31 ? 31 : x);
+        sy = y < 0 ? 0 : (y > 31 ? 31 : y);
+        levelatlas_pixels[(celly + LEVELATLAS_PAD + y) * LEVELATLAS_W
+                          + (cellx + LEVELATLAS_PAD + x)]
+            = texture[block].rgba[0][sy * 32 + sx];
+      }
+
+    levelatlas_use[block]      = 1;
+    levelatlas_uv[block][0]    = (float)(cellx + LEVELATLAS_PAD) / (float)LEVELATLAS_W;
+    levelatlas_uv[block][1]    = (float)(celly + LEVELATLAS_PAD) / (float)LEVELATLAS_H;
+    levelatlas_uv[block][2]    = (float)(cellx + LEVELATLAS_PAD + 32) / (float)LEVELATLAS_W;
+    levelatlas_uv[block][3]    = (float)(celly + LEVELATLAS_PAD + 32) / (float)LEVELATLAS_H;
+    used++;
+  }
+
+  atlas = &texture[LEVELATLAS_TEX];
+  if (atlas->rgba[0] != NULL && atlas->rgba[0] != levelatlas_pixels)
+    free(atlas->rgba[0]);
+  atlas->rgba[0]          = levelatlas_pixels;
+  atlas->sizex            = LEVELATLAS_W;
+  atlas->sizey            = LEVELATLAS_H;
+  atlas->mipmaplevels     = 1;
+  atlas->format           = GL_RGBA;
+  atlas->wraps            = GL_CLAMP_TO_EDGE;
+  atlas->wrapt            = GL_CLAMP_TO_EDGE;
+  atlas->magfilter        = GL_LINEAR;
+  atlas->minfilter        = GL_LINEAR;
+  atlas->isalpha          = 1;
+  atlas->alphamap         = 0;
+  atlas->normalmap        = 0;
+  atlas->glossmap         = 0;
+  strcpy(atlas->filename, "levelatlas");
+  glActiveTextureARB(GL_TEXTURE0_ARB);
+  setuptexture(LEVELATLAS_TEX);
+
+  levelatlas_ready = 1;
+  return used;
+}
+
 int loadtexturetga_app(int texturenum, char *filename, int mipmap, int wraps, int wrapt, int magfilter, int minfilter)
 {
   int count, count2;

@@ -51,7 +51,15 @@ extern _frame frame;
 #if defined(GISH_INSTRUMENT)
 extern int perf_leveltiles;
 extern int perf_leveldraws;
+extern int perf_levelbinds;
 extern int perf_levelflush;
+/* per-sub-pass split of renderlevelback(): [0] = ambient, [1..] = light passes */
+extern unsigned long long perf_lvlb_ticks[10];
+extern int                perf_lvlb_tiles[10];
+extern int                perf_lvlb_draws[10];
+extern int                perf_lvlb_binds[10];
+extern int                perf_lvlb_mode;  /* 0 normal, 1 one texture, 2 one bind */
+extern int                perf_lvlb_bound; /* set by render.c, reset per pass   */
 #endif
 
 #endif /* GISH_GAME_RENDER_H */

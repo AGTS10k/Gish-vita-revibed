@@ -292,6 +292,44 @@ void savelevel(char *filename)
   }
 }
 
+/* Slot layout (see the texture loaders):
+     0..255   level block tiles + item pickup icons
+     660..671 level backdrop (12 256x256 pieces)
+   Those are replaced on every level load.  Delete the old GPU objects first
+   so the driver releases the previous level's texture memory; otherwise the
+   next level's working set has to share the heap with the dead level's
+   textures and starts ghosting/re-uploading every frame. */
+static void unloadleveltextures(void)
+{
+  int count;
+#if defined(GISH_INSTRUMENT)
+  int slots = 0;
+  unsigned long long bytes = 0;
+
+  for (count = 0; count < 256; count++)
+    if (texture[count].sizex > 0 && texture[count].sizey > 0)
+    {
+      slots++;
+      bytes += (unsigned long long)texture[count].sizex * (unsigned long long)texture[count].sizey * 4ULL;
+    }
+  for (count = 660; count < 672; count++)
+    if (texture[count].sizex > 0 && texture[count].sizey > 0)
+    {
+      slots++;
+      bytes += (unsigned long long)texture[count].sizex * (unsigned long long)texture[count].sizey * 4ULL;
+    }
+#endif
+
+  for (count = 0; count < 256; count++)
+    unloadtexture(count);
+  for (count = 660; count < 672; count++)
+    unloadtexture(count);
+
+#if defined(GISH_INSTRUMENT)
+  perf_mark("level textures unloaded: %d slots %.1f MB", slots, (double)bytes / (1024.0 * 1024.0));
+#endif
+}
+
 void loadlevel(char *filename)
 {
   int count, count2;
@@ -299,6 +337,8 @@ void loadlevel(char *filename)
   unsigned int x /*,y*/;
   FILE *fp;
   char filepath[256];
+
+  perf_mark("loadlevel begin %s", filename);
 
   x                              = 0x17AF2E03;
   fix_boss_logic_when_lights_off = 0;
@@ -310,6 +350,10 @@ void loadlevel(char *filename)
   if ((fp = fopen(filepath, "rb")) != NULL)
   {
     fread2(&version, 4, 1, fp);
+
+    /* Start from a clean texture set: drop the previous level's tiles, item
+       icons and backdrop before this level's textures are loaded below. */
+    unloadleveltextures();
 
     if (version == 9)
     {
@@ -726,6 +770,14 @@ void loadlevel(char *filename)
     loadtexturetga(253, "amber1.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
     loadtexturetga(254, "amber2.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
     loadtexturetga(255, "amber3.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
+
+#if defined(GISH_INSTRUMENT)
+    perf_mark("atlas built: %d tiles", buildlevelatlas());
+#else
+    buildlevelatlas();
+#endif
+
+    perf_mark("loadlevel done %s gametype %d tileset %d", filename, level.gametype, level.tileset);
   }
 }
 
@@ -1008,6 +1060,12 @@ void loadleveltextures(void)
       loadtexturetga_internal(count, texfilename, 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_NEAREST, GL_NEAREST,
                               filepath);
   }
+
+#if defined(GISH_INSTRUMENT)
+  perf_mark("atlas built: %d tiles", buildlevelatlas());
+#else
+  buildlevelatlas();
+#endif
 }
 
 int lineintersectline3(float *intersectpoint, float *normal, float *scale, float *startpoint, float *endpoint,

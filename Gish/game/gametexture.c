@@ -741,4 +741,6 @@ void loadleveltiles(char *filename)
   loadtexturetga(253, "amber1.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
   loadtexturetga(254, "amber2.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
   loadtexturetga(255, "amber3.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
+
+  buildlevelatlas();
 }

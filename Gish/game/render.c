@@ -38,6 +38,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../sdl/event.h"
 #include "../video/opengl.h"
 #include "../video/text.h"
+#if defined(GISH_INSTRUMENT)
+#include "../sdl/sdl.h"
+#endif
 #include "../video/texture.h"
 
 #include <math.h>
@@ -74,7 +77,22 @@ _frame frame;
 #if defined(GISH_INSTRUMENT)
 int perf_leveltiles;
 int perf_leveldraws;
+int perf_levelbinds; /* every glBindTexture issued by the level passes */
 int perf_levelflush; /* batch buffer overflows (LEVELBATCH_MAX reached) */
+/* renderlevelback() split: 0 = ambient pass, 1.. = one entry per light pass.
+   game.c zeroes these at the top of every frame and reads them at frame end. */
+unsigned long long perf_lvlb_ticks[10];
+int                perf_lvlb_tiles[10];
+int                perf_lvlb_draws[10];
+int                perf_lvlb_binds[10];
+/* A/B switch driven by game.c to find out what the per-draw cost is:
+     0 = normal,
+     1 = every group still draws, but all of them bind texture[1],
+     2 = every group still draws, texture[1] bound once per pass.
+   Same geometry and same draw count in all three, so only the texture
+   identity and the number of binds change. */
+int perf_lvlb_mode;
+int perf_lvlb_bound;
 #endif
 
 static int   levelbatch_block[LEVELBATCH_MAX];
@@ -119,6 +137,7 @@ static void levelbatch_flush(void)
   int blocknum, count, i, num;
   int first, numquads;
   float *vp, *tp;
+  GLuint lasttex = 0;
 
   num = levelbatch_num;
   if (num == 0)
@@ -126,16 +145,62 @@ static void levelbatch_flush(void)
 
   levelbatch_sort();
 
+#if defined(GISH_INSTRUMENT)
+  perf_lvlb_bound = 0;
+#endif
+
   for (blocknum = 1; blocknum < LEVELBATCH_BLOCKS; blocknum++)
   {
+    float au0 = 0.0f, av0 = 0.0f, au1 = 1.0f, av1 = 1.0f;
+
     numquads = levelbatch_count[blocknum];
     first    = levelbatch_start[blocknum];
     if (numquads == 0)
       continue;
 
-    glBindTexture(GL_TEXTURE_2D, texture[blocknum].glname);
+    if (levelatlas_ready && levelatlas_use[blocknum])
+    {
+      au0 = levelatlas_uv[blocknum][0];
+      av0 = levelatlas_uv[blocknum][1];
+      au1 = levelatlas_uv[blocknum][2];
+      av1 = levelatlas_uv[blocknum][3];
+    }
+
 #if defined(GISH_INSTRUMENT)
+    if (perf_lvlb_mode == 2 && perf_lvlb_bound)
+    {
+      /* mode 2: same texture, one bind per pass */
+    }
+    else if (perf_lvlb_mode != 0)
+    {
+      glBindTexture(GL_TEXTURE_2D, texture[1].glname);
+      perf_levelbinds++;
+    }
+    else
+    {
+      GLuint tex = (levelatlas_ready && levelatlas_use[blocknum])
+                       ? texture[LEVELATLAS_TEX].glname
+                       : texture[blocknum].glname;
+      if (tex != lasttex)
+      {
+        glBindTexture(GL_TEXTURE_2D, tex);
+        lasttex = tex;
+        perf_levelbinds++;
+      }
+    }
+    perf_lvlb_bound = 1;
     perf_leveldraws++;
+#else
+    {
+      GLuint tex = (levelatlas_ready && levelatlas_use[blocknum])
+                       ? texture[LEVELATLAS_TEX].glname
+                       : texture[blocknum].glname;
+      if (tex != lasttex)
+      {
+        glBindTexture(GL_TEXTURE_2D, tex);
+        lasttex = tex;
+      }
+    }
 #endif
 
 #if defined(GLES)
@@ -149,12 +214,12 @@ static void levelbatch_flush(void)
       float x = levelbatch_x[q];
       float y = levelbatch_y[q];
 
-      *vp++ = x;     *vp++ = y + 1.0f; *tp++ = 0.0f; *tp++ = 0.0f;
-      *vp++ = x + 1.0f; *vp++ = y + 1.0f; *tp++ = 1.0f; *tp++ = 0.0f;
-      *vp++ = x + 1.0f; *vp++ = y;     *tp++ = 1.0f; *tp++ = 1.0f;
-      *vp++ = x;     *vp++ = y + 1.0f; *tp++ = 0.0f; *tp++ = 0.0f;
-      *vp++ = x + 1.0f; *vp++ = y;     *tp++ = 1.0f; *tp++ = 1.0f;
-      *vp++ = x;     *vp++ = y;     *tp++ = 0.0f; *tp++ = 1.0f;
+      *vp++ = x;     *vp++ = y + 1.0f; *tp++ = au0; *tp++ = av0;
+      *vp++ = x + 1.0f; *vp++ = y + 1.0f; *tp++ = au1; *tp++ = av0;
+      *vp++ = x + 1.0f; *vp++ = y;     *tp++ = au1; *tp++ = av1;
+      *vp++ = x;     *vp++ = y + 1.0f; *tp++ = au0; *tp++ = av0;
+      *vp++ = x + 1.0f; *vp++ = y;     *tp++ = au1; *tp++ = av1;
+      *vp++ = x;     *vp++ = y;     *tp++ = au0; *tp++ = av1;
     }
     glVertexPointer(2, GL_FLOAT, 0, levelbatch_verts);
     glTexCoordPointer(2, GL_FLOAT, 0, levelbatch_texco);
@@ -167,13 +232,13 @@ static void levelbatch_flush(void)
       float x = levelbatch_x[q];
       float y = levelbatch_y[q];
 
-      glTexCoord2f(0.0f, 0.0f);
+      glTexCoord2f(au0, av0);
       glVertex3f(x, y + 1.0f, 0.0f);
-      glTexCoord2f(1.0f, 0.0f);
+      glTexCoord2f(au1, av0);
       glVertex3f(x + 1.0f, y + 1.0f, 0.0f);
-      glTexCoord2f(1.0f, 1.0f);
+      glTexCoord2f(au1, av1);
       glVertex3f(x + 1.0f, y, 0.0f);
-      glTexCoord2f(0.0f, 1.0f);
+      glTexCoord2f(au0, av1);
       glVertex3f(x, y, 0.0f);
     }
     glEnd();
@@ -265,7 +330,8 @@ static void gradbatch_flush(void)
   gradbatch_quads = 0;
 }
 
-static void gradbatch_add(float x, float y, const float *lightpos, float inv)
+static void gradbatch_add(float x, float y, const float *lightpos, float inv,
+                          float au0, float av0, float au1, float av1)
 {
 #if defined(GLES)
   static const float u[4]   = {0.0f, 1.0f, 1.0f, 0.0f};
@@ -289,8 +355,8 @@ static void gradbatch_add(float x, float y, const float *lightpos, float inv)
     q = idx[i];
     *p++ = px[q];
     *p++ = py[q];
-    *p++ = u[q];
-    *p++ = v[q];
+    *p++ = au0 + u[q] * (au1 - au0);
+    *p++ = av0 + v[q] * (av1 - av0);
     *p++ = (px[q] - lightpos[0]) * inv + 0.5f;
     *p++ = (py[q] - lightpos[1]) * inv + 0.5f;
   }
@@ -300,6 +366,10 @@ static void gradbatch_add(float x, float y, const float *lightpos, float inv)
   (void)y;
   (void)lightpos;
   (void)inv;
+  (void)au0;
+  (void)av0;
+  (void)au1;
+  (void)av1;
 #endif
 }
 
@@ -368,6 +438,7 @@ void renderlevelback(void)
   int blocknum;
   int lightrange;
   float vec[3];
+  GLuint lasttex = 0;
   // float texcoord[2];
 
 #if defined(GLES)
@@ -376,6 +447,12 @@ void renderlevelback(void)
   glEnableClientState(GL_TEXTURE_COORD_ARRAY);
 #else
   glColor3fv(level.ambient[0]);
+#endif
+#if defined(GISH_INSTRUMENT)
+  {
+    Uint64 _t = SDL_GetPerformanceCounter();
+    int    _tiles = perf_leveltiles, _draws = perf_leveldraws;
+    int    _binds = perf_levelbinds;
 #endif
   levelbatch_begin();
 
@@ -412,6 +489,14 @@ void renderlevelback(void)
   glDisableClientState(GL_VERTEX_ARRAY);
 #endif
 
+#if defined(GISH_INSTRUMENT)
+    perf_lvlb_ticks[0] += SDL_GetPerformanceCounter() - _t;
+    perf_lvlb_tiles[0] = perf_leveltiles - _tiles;
+    perf_lvlb_draws[0] = perf_leveldraws - _draws;
+    perf_lvlb_binds[0] = perf_levelbinds - _binds;
+  }
+#endif
+
   glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 
   glEnable(GL_STENCIL_TEST);
@@ -426,6 +511,11 @@ void renderlevelback(void)
     float inv = (frame.light[lightcount].intensity != 0.0f)
                     ? 1.0f / frame.light[lightcount].intensity
                     : 0.0f;
+#if defined(GISH_INSTRUMENT)
+    Uint64 _lt     = SDL_GetPerformanceCounter();
+    int    _ltiles = perf_leveltiles, _ldraws = perf_leveldraws;
+    int    _lbinds = perf_levelbinds;
+#endif
 
     glStencilMask((1 << lightcount));
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
@@ -435,6 +525,7 @@ void renderlevelback(void)
     glActiveTextureARB(GL_TEXTURE1_ARB);
     glEnable(GL_TEXTURE_2D);
     glActiveTextureARB(GL_TEXTURE0_ARB);
+    lasttex = 0;
 
     glColor4f(frame.light[lightcount].color[0], frame.light[lightcount].color[1],
               frame.light[lightcount].color[2], 1.0f);
@@ -473,15 +564,57 @@ void renderlevelback(void)
 
     levelbatch_sort();
 
+#if defined(GISH_INSTRUMENT)
+    perf_lvlb_bound = 0;
+#endif
+
     for (blocknum = 1; blocknum < LEVELBATCH_BLOCKS; blocknum++)
     {
       int first    = levelbatch_start[blocknum];
       int numquads = levelbatch_count[blocknum];
+      float au0 = 0.0f, av0 = 0.0f, au1 = 1.0f, av1 = 1.0f;
+      GLuint tex;
 
       if (numquads == 0)
         continue;
 
-      glBindTexture(GL_TEXTURE_2D, texture[blocknum].glname);
+      if (levelatlas_ready && levelatlas_use[blocknum])
+      {
+        au0 = levelatlas_uv[blocknum][0];
+        av0 = levelatlas_uv[blocknum][1];
+        au1 = levelatlas_uv[blocknum][2];
+        av1 = levelatlas_uv[blocknum][3];
+        tex = texture[LEVELATLAS_TEX].glname;
+      }
+      else
+      {
+        tex = texture[blocknum].glname;
+      }
+
+#if defined(GISH_INSTRUMENT)
+      if (perf_lvlb_mode == 2 && perf_lvlb_bound)
+      {
+        /* mode 2: same texture, one bind per pass */
+      }
+      else if (perf_lvlb_mode != 0)
+      {
+        glBindTexture(GL_TEXTURE_2D, texture[1].glname);
+        perf_levelbinds++;
+      }
+      else if (tex != lasttex)
+      {
+        glBindTexture(GL_TEXTURE_2D, tex);
+        lasttex = tex;
+        perf_levelbinds++;
+      }
+      perf_lvlb_bound = 1;
+#else
+      if (tex != lasttex)
+      {
+        glBindTexture(GL_TEXTURE_2D, tex);
+        lasttex = tex;
+      }
+#endif
 
       for (count3 = 0; count3 < numquads; count3++)
       {
@@ -490,35 +623,35 @@ void renderlevelback(void)
         float y = levelbatch_y[q];
 
 #if defined(GLES)
-        gradbatch_add(x, y, frame.light[lightcount].position, inv);
+        gradbatch_add(x, y, frame.light[lightcount].position, inv, au0, av0, au1, av1);
 #else
         glBegin(GL_QUADS);
 
         vec[0] = x;
         vec[1] = y + 1.0f;
         vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, 0.0f, 0.0f);
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au0, av0);
         setuplighttexcoord(lightcount, vec);
         glVertex3f(vec[0], vec[1], 0.0f);
 
         vec[0] = x + 1.0f;
         vec[1] = y + 1.0f;
         vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, 1.0f, 0.0f);
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au1, av0);
         setuplighttexcoord(lightcount, vec);
         glVertex3f(vec[0], vec[1], 0.0f);
 
         vec[0] = x + 1.0f;
         vec[1] = y;
         vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, 1.0f, 1.0f);
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au1, av1);
         setuplighttexcoord(lightcount, vec);
         glVertex3f(vec[0], vec[1], 0.0f);
 
         vec[0] = x;
         vec[1] = y;
         vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, 0.0f, 1.0f);
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au0, av1);
         setuplighttexcoord(lightcount, vec);
         glVertex3f(vec[0], vec[1], 0.0f);
 
@@ -535,6 +668,15 @@ void renderlevelback(void)
     glActiveTextureARB(GL_TEXTURE1_ARB);
     glDisable(GL_TEXTURE_2D);
     glActiveTextureARB(GL_TEXTURE0_ARB);
+#if defined(GISH_INSTRUMENT)
+    if (lightcount < 9)
+    {
+      perf_lvlb_ticks[1 + lightcount] += SDL_GetPerformanceCounter() - _lt;
+      perf_lvlb_tiles[1 + lightcount] = perf_leveltiles - _ltiles;
+      perf_lvlb_draws[1 + lightcount] = perf_leveldraws - _ldraws;
+      perf_lvlb_binds[1 + lightcount] = perf_levelbinds - _lbinds;
+    }
+#endif
   }
 
   glDisable(GL_STENCIL_TEST);
@@ -551,6 +693,7 @@ void renderlevel(void)
   float vec[3], vec2[3], vec3[3];
   float normal[3];
   float scale;
+  GLuint lasttex = 0;
 
 #if defined(GLES)
   glColor4f(level.ambient[1][0], level.ambient[1][1], level.ambient[1][2], 1.0f);
@@ -605,6 +748,7 @@ void renderlevel(void)
     glStencilFunc(GL_NOTEQUAL, (1 << lightcount), (1 << lightcount));
 
     glActiveTextureARB(GL_TEXTURE0_ARB);
+    lasttex = 0;
 
     levelbatch_begin();
     for (count = view.position[1] - view.zoomy; count <= view.position[1] + view.zoomy; count++)
@@ -652,7 +796,16 @@ void renderlevel(void)
       if (numtiles == 0)
         continue;
 
-      glBindTexture(GL_TEXTURE_2D, texture[blocknum].glname);
+      {
+        GLuint tex = (levelatlas_ready && levelatlas_use[blocknum])
+                         ? texture[LEVELATLAS_TEX].glname
+                         : texture[blocknum].glname;
+        if (tex != lasttex)
+        {
+          glBindTexture(GL_TEXTURE_2D, tex);
+          lasttex = tex;
+        }
+      }
 
       for (tile = 0; tile < numtiles; tile++)
       {
@@ -687,6 +840,30 @@ void renderlevel(void)
                               1.0f - (block[blocknum].line[line][3] - normal[1] * 0.125f),
                               (block[blocknum].line[line][0] - normal[0] * 0.125f),
                               1.0f - (block[blocknum].line[line][1] - normal[1] * 0.125f)};
+
+              /* Atlas: the edge texcoords are in 0..1 of the old 32x32 tile.
+                 Map them into the tile's cell and clamp, which reproduces the
+                 GL_CLAMP_TO_EDGE the old per-tile texture had. */
+              if (levelatlas_ready && levelatlas_use[blocknum])
+              {
+                int ki;
+                float u0 = levelatlas_uv[blocknum][0];
+                float v0 = levelatlas_uv[blocknum][1];
+                float u1 = levelatlas_uv[blocknum][2];
+                float v1 = levelatlas_uv[blocknum][3];
+
+                for (ki = 0; ki < 4; ki++)
+                {
+                  float uu = u0 + tx[ki * 2] * (u1 - u0);
+                  float vv = v0 + tx[ki * 2 + 1] * (v1 - v0);
+                  if (uu < u0) uu = u0;
+                  if (uu > u1) uu = u1;
+                  if (vv < v0) vv = v0;
+                  if (vv > v1) vv = v1;
+                  tx[ki * 2]     = uu;
+                  tx[ki * 2 + 1] = vv;
+                }
+              }
 
               vec[0] = (float)gx + block[blocknum].line[line][0];
               vec[1] = (float)gy + block[blocknum].line[line][1];

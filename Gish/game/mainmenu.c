@@ -79,6 +79,8 @@ void mainmenu(void)
   char texfilename[32]  = "text000.tga";
   // unsigned int x,y;
 
+  perf_mark("mainmenu enter");
+
   srand(time(NULL));
   count = (rand() % 11) + 1;
 

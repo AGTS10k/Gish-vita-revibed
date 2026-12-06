@@ -118,6 +118,9 @@ extern long long          perf_bond_itcnt[PERFBOND_TYPES];
 void                      perf_bond_start(void);
 void                      perf_bond_probe(int slot);
 
+/* one-off marker line in the CatLog stream (no-op in a release build) */
+void perf_mark(const char *fmt, ...);
+
 /* Specular-pass counters, defined in lighting.c where the pass lives and
    reported on the SPEC line in game.c.  Only meaningful with
    GISH_INSTRUMENT; the whole block disappears in a release build. */
@@ -133,6 +136,7 @@ extern int                perf_spec_verts;       /* vertices submitted        */
 #else
 #define perf_bond_start()  ((void)0)
 #define perf_bond_probe(s) ((void)0)
+#define perf_mark(...)     ((void)0)
 #endif
 
 #endif /* GISH_GAME_GAME_H */
