@@ -61,7 +61,7 @@ void settexturefiltering(int nearest)
 
   for (count = 0; count < 2048; count++)
   {
-    if (!texture[count].glname)
+    if (!texture[count].glname || texture[count].sizex <= 0 || texture[count].sizey <= 0)
       continue;
 
     glBindTexture(GL_TEXTURE_2D, texture[count].glname);
@@ -102,6 +102,13 @@ void unloadtexture(int texturenum)
   int count;
 
   if (texturenum < 0 || texturenum >= 2048)
+    return;
+
+  /* Nothing loaded in this slot: no CPU images to free, and its GL name is
+     still the empty texture generated at startup.  Every loader sets
+     sizex/sizey before allocating or uploading, and this function zeroes
+     them only after freeing, so a zero size means truly empty. */
+  if (texture[texturenum].sizex == 0 && texture[texturenum].sizey == 0)
     return;
 
   for (count = 0; count < 16; count++)
