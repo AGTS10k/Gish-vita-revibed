@@ -82,6 +82,14 @@ void settexturefiltering(int nearest)
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, nearest ? GL_NEAREST : texture[count].minfilter);
     }
   }
+
+  /* The atlas has no texture[] slot; switch its filtering here too. */
+  if (levelatlas_glname)
+  {
+    glBindTexture(GL_TEXTURE_2D, levelatlas_glname);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
+  }
 }
 
 /* Release one texture slot completely: the CPU-side mip/normal/gloss copies
@@ -157,15 +165,15 @@ void unloadtexture(int texturenum)
 #define LEVELATLAS_COLS 30
 #define LEVELATLAS_PAD 1
 
-int   levelatlas_ready;
-int   levelatlas_use[256];
-float levelatlas_uv[256][4];
+GLuint levelatlas_glname;
+int    levelatlas_ready;
+int    levelatlas_use[256];
+float  levelatlas_uv[256][4];
 static unsigned int *levelatlas_pixels;
 
 int buildlevelatlas(void)
 {
   int block, x, y, sx, sy, cellx, celly, used = 0;
-  _texture *atlas;
 
   levelatlas_ready = 0;
   memset(levelatlas_use, 0, sizeof(levelatlas_use));
@@ -212,25 +220,20 @@ int buildlevelatlas(void)
     used++;
   }
 
-  atlas = &texture[LEVELATLAS_TEX];
-  if (atlas->rgba[0] != NULL && atlas->rgba[0] != levelatlas_pixels)
-    free(atlas->rgba[0]);
-  atlas->rgba[0]          = levelatlas_pixels;
-  atlas->sizex            = LEVELATLAS_W;
-  atlas->sizey            = LEVELATLAS_H;
-  atlas->mipmaplevels     = 1;
-  atlas->format           = GL_RGBA;
-  atlas->wraps            = GL_CLAMP_TO_EDGE;
-  atlas->wrapt            = GL_CLAMP_TO_EDGE;
-  atlas->magfilter        = GL_LINEAR;
-  atlas->minfilter        = GL_LINEAR;
-  atlas->isalpha          = 1;
-  atlas->alphamap         = 0;
-  atlas->normalmap        = 0;
-  atlas->glossmap         = 0;
-  strcpy(atlas->filename, "levelatlas");
+  /* Upload to the atlas's dedicated GL name.  This mirrors setuptexture()
+     for a single-level RGBA texture: clamp wraps, LINEAR unless the retro
+     nearest-filtering override is on. */
+  if (!levelatlas_glname)
+    glGenTextures(1, &levelatlas_glname);
+
   glActiveTextureARB(GL_TEXTURE0_ARB);
-  setuptexture(LEVELATLAS_TEX);
+  glBindTexture(GL_TEXTURE_2D, levelatlas_glname);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, nearestfiltering ? GL_NEAREST : GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, nearestfiltering ? GL_NEAREST : GL_LINEAR);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, LEVELATLAS_W, LEVELATLAS_H, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+               levelatlas_pixels);
 
   levelatlas_ready = 1;
   return used;

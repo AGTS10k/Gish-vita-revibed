@@ -39,12 +39,15 @@ void settexturefiltering(int nearest);
 
 /* Level-tile atlas: every 32x32 block texture is packed into one texture, so
    a whole level pass binds one texture instead of one per block.  Indices are
-   block numbers (1..255); a slot is only marked usable when its texture is
-   exactly 32x32 and has pixel data.  uv[] is {u0,v0,u1,v1}. */
-#define LEVELATLAS_TEX 1791
-extern int   levelatlas_ready;
-extern int   levelatlas_use[256];
-extern float levelatlas_uv[256][4];
+   block numbers (1..255); a block is only marked usable when its texture is
+   exactly 32x32 and has pixel data.  uv[] is {u0,v0,u1,v1}.  The atlas has a
+   dedicated GL texture name (levelatlas_glname), deliberately NOT a slot in
+   texture[]: animations grow upward from 1024 and the editor temp tileset
+   uses 1792..2047, so any fixed slot could eventually be overwritten. */
+extern GLuint levelatlas_glname;
+extern int    levelatlas_ready;
+extern int    levelatlas_use[256];
+extern float  levelatlas_uv[256][4];
 
 typedef struct
 {

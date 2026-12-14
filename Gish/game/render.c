@@ -158,7 +158,7 @@ static void levelbatch_flush(void)
     if (numquads == 0)
       continue;
 
-    if (levelatlas_ready && levelatlas_use[blocknum])
+    if (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
     {
       au0 = levelatlas_uv[blocknum][0];
       av0 = levelatlas_uv[blocknum][1];
@@ -178,8 +178,8 @@ static void levelbatch_flush(void)
     }
     else
     {
-      GLuint tex = (levelatlas_ready && levelatlas_use[blocknum])
-                       ? texture[LEVELATLAS_TEX].glname
+      GLuint tex = (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
+                       ? levelatlas_glname
                        : texture[blocknum].glname;
       if (tex != lasttex)
       {
@@ -192,8 +192,8 @@ static void levelbatch_flush(void)
     perf_leveldraws++;
 #else
     {
-      GLuint tex = (levelatlas_ready && levelatlas_use[blocknum])
-                       ? texture[LEVELATLAS_TEX].glname
+      GLuint tex = (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
+                       ? levelatlas_glname
                        : texture[blocknum].glname;
       if (tex != lasttex)
       {
@@ -578,13 +578,13 @@ void renderlevelback(void)
       if (numquads == 0)
         continue;
 
-      if (levelatlas_ready && levelatlas_use[blocknum])
+      if (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
       {
         au0 = levelatlas_uv[blocknum][0];
         av0 = levelatlas_uv[blocknum][1];
         au1 = levelatlas_uv[blocknum][2];
         av1 = levelatlas_uv[blocknum][3];
-        tex = texture[LEVELATLAS_TEX].glname;
+        tex = levelatlas_glname;
       }
       else
       {
@@ -797,8 +797,8 @@ void renderlevel(void)
         continue;
 
       {
-        GLuint tex = (levelatlas_ready && levelatlas_use[blocknum])
-                         ? texture[LEVELATLAS_TEX].glname
+        GLuint tex = (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
+                         ? levelatlas_glname
                          : texture[blocknum].glname;
         if (tex != lasttex)
         {
@@ -844,7 +844,7 @@ void renderlevel(void)
               /* Atlas: the edge texcoords are in 0..1 of the old 32x32 tile.
                  Map them into the tile's cell and clamp, which reproduces the
                  GL_CLAMP_TO_EDGE the old per-tile texture had. */
-              if (levelatlas_ready && levelatlas_use[blocknum])
+              if (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
               {
                 int ki;
                 float u0 = levelatlas_uv[blocknum][0];
