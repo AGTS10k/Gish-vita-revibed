@@ -302,6 +302,11 @@ void savelevel(char *filename)
 static void unloadleveltextures(void)
 {
   int count;
+
+  /* Return the previous atlas CPU buffer (2 MB) before this level's
+     textures are loaded; the GPU atlas is rebuilt at the end of
+     loadlevel(). */
+  freelevelatlaspixels();
 #if defined(GISH_INSTRUMENT)
   int slots = 0;
   unsigned long long bytes = 0;

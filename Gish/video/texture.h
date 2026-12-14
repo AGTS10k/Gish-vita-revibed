@@ -35,6 +35,7 @@ void generatemipmap(int texturenum);
 void setuptexture(int texturenum);
 void unloadtexture(int texturenum);
 int  buildlevelatlas(void);
+void freelevelatlaspixels(void);
 void settexturefiltering(int nearest);
 
 /* Level-tile atlas: every 32x32 block texture is packed into one texture, so

@@ -171,6 +171,21 @@ int    levelatlas_use[256];
 float  levelatlas_uv[256][4];
 static unsigned int *levelatlas_pixels;
 
+/* Free the CPU-side atlas buffer.  Only call this when the atlas built from
+   it has already been drawn with (i.e. from unloadleveltextures() at the
+   next level load): the PVR driver may defer reading the CPU pixels until
+   first use, so glFinish() first drains the pipeline.  The GPU copy stays
+   valid; buildlevelatlas() allocates a fresh buffer on the next build. */
+void freelevelatlaspixels(void)
+{
+  if (levelatlas_pixels == NULL)
+    return;
+
+  glFinish();
+  free(levelatlas_pixels);
+  levelatlas_pixels = NULL;
+}
+
 int buildlevelatlas(void)
 {
   int block, x, y, sx, sy, cellx, celly, used = 0;
