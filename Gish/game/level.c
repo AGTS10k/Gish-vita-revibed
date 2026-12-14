@@ -334,6 +334,7 @@ void loadlevel(char *filename)
 {
   int count, count2;
   int version = -1;
+  int leveltexturesunloaded = 0;
   unsigned int x /*,y*/;
   FILE *fp;
   char filepath[256];
@@ -350,10 +351,6 @@ void loadlevel(char *filename)
   if ((fp = fopen(filepath, "rb")) != NULL)
   {
     fread2(&version, 4, 1, fp);
-
-    /* Start from a clean texture set: drop the previous level's tiles, item
-       icons and backdrop before this level's textures are loaded below. */
-    unloadleveltextures();
 
     if (version == 9)
     {
@@ -433,6 +430,11 @@ void loadlevel(char *filename)
         fread2(&level.rope[count].obj2, 4, 1, fp);
         fread2(&level.rope[count].obj2part, 4, 1, fp);
       }
+      /* Header validated: now drop the previous level's textures before
+         this level's texture loop overwrites the slots. */
+      unloadleveltextures();
+      leveltexturesunloaded = 1;
+
       for (count = 1; count < 251; count++)
       {
         fread2(&texture[count].sizex, 4, 1, fp);
@@ -555,6 +557,11 @@ void loadlevel(char *filename)
         fread2(&level.rope[count].obj2, 4, 1, fp);
         fread2(&level.rope[count].obj2part, 4, 1, fp);
       }
+      /* Header validated: now drop the previous level's textures before
+         this level's texture loop overwrites the slots. */
+      unloadleveltextures();
+      leveltexturesunloaded = 1;
+
       for (count = 1; count < 251; count++)
       {
         fread2(&texture[count].sizex, 4, 1, fp);
@@ -674,6 +681,11 @@ void loadlevel(char *filename)
         fread2(&level.rope[count].obj2, 4, 1, fp);
         fread2(&level.rope[count].obj2part, 4, 1, fp);
       }
+      /* Header validated: now drop the previous level's textures before
+         this level's texture loop overwrites the slots. */
+      unloadleveltextures();
+      leveltexturesunloaded = 1;
+
       for (count = 1; count < 251; count++)
       {
         if (debug_level_saveload)
@@ -755,6 +767,11 @@ void loadlevel(char *filename)
     }
 
     fclose(fp);
+
+    /* Versions without a texture loop above (pre-7 and unrecognized) still
+       need the previous level's textures dropped before loading new ones. */
+    if (!leveltexturesunloaded)
+      unloadleveltextures();
 
     if (version < 7)
       loadleveltextures();
