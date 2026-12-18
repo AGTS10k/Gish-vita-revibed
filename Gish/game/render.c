@@ -93,6 +93,28 @@ int                perf_lvlb_binds[10];
    identity and the number of binds change. */
 int perf_lvlb_mode;
 int perf_lvlb_bound;
+/* Object-pass texture binds (renderobjects(), the two per-object
+   glBindTexture(texture[objectrender[count].texturenum].glname) sites).
+   switches counts binds to a different GL name than the previous object
+   bind, i.e. exactly what the PVR driver's per-switch cost is paid for.
+   game.c zeroes binds/switches at the top of every frame. */
+int          perf_obj_binds;
+int          perf_obj_switches;
+int          perf_obj_objs;
+static GLuint perf_obj_lasttex;
+#define OBJ_TEXBIND(gl)                                                                                                \
+  do                                                                                                                   \
+  {                                                                                                                    \
+    GLuint _t = (gl);                                                                                                  \
+    perf_obj_binds++;                                                                                                  \
+    if (_t != perf_obj_lasttex)                                                                                        \
+    {                                                                                                                  \
+      perf_obj_switches++;                                                                                             \
+      perf_obj_lasttex = _t;                                                                                           \
+    }                                                                                                                  \
+  } while (0)
+#else
+#define OBJ_TEXBIND(gl) do { } while (0)
 #endif
 
 static int   levelbatch_block[LEVELBATCH_MAX];
@@ -1418,9 +1440,15 @@ void renderobjects(void)
   glBindTexture(GL_TEXTURE_2D, texture[332].glname);
   glActiveTextureARB(GL_TEXTURE0_ARB);
 #endif
+#if defined(GISH_INSTRUMENT)
+  perf_obj_lasttex = 0;
+#endif
 
   for (count = 0; count < numofobjectrenders; count++)
   {
+#if defined(GISH_INSTRUMENT)
+    perf_obj_objs++;
+#endif
     if (objectrender[count].type == 1)
     {
       if (game.godmode && game.oldschool == 0)
@@ -1483,6 +1511,7 @@ void renderobjects(void)
       size = 0.75f;
 
       glBindTexture(GL_TEXTURE_2D, texture[objectrender[count].texturenum].glname);
+      OBJ_TEXBIND(texture[objectrender[count].texturenum].glname);
 
 #if defined(GLES)
       glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -1746,6 +1775,7 @@ void renderobjects(void)
     else
     {
       glBindTexture(GL_TEXTURE_2D, texture[objectrender[count].texturenum].glname);
+      OBJ_TEXBIND(texture[objectrender[count].texturenum].glname);
 
 #if defined(GLES)
       index_vtxC = -1;

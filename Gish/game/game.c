@@ -132,6 +132,8 @@ enum
 static Uint64 perf_simsec[PERFSIM_SLOTS], perf_simsec_max[PERFSIM_SLOTS];
 static Uint64 perf_simtick;
 static int perf_maxobjs, perf_maxbonds, perf_maxparts;
+/* report-window sums of the object-pass counters filled by render.c */
+static unsigned long long perf_obj_binds_sum, perf_obj_switches_sum, perf_obj_objs_sum;
 
 #define PERF_SIM(i)                                                                                                    \
   do                                                                                                                   \
@@ -504,11 +506,12 @@ static void perf_emit_glstate(void)
   }
 #endif
 
-  /* The synthetic probes below were informative while the state was unknown;
-     they turned out to measure the level's texture set, not the slow state, so
-     they are off and the GPUSEC line replaces them. */
-  if (0)
-    perf_probe_textures();
+  /* The burst probes are back on (R22): same64 vs dist64 tells whether the
+     per-switch penalty that R9 measured is present in whatever state the
+     session is in right now, independently of which passes the level uses.
+     Runs once per report, after the swap, so it never lands in a timed frame;
+     its cost shows up in the SCENE "report" figure. */
+  perf_probe_textures();
 }
 
 #else /* !GISH_INSTRUMENT */
@@ -664,6 +667,10 @@ void gameloop(void)
     perf_leveldraws = 0;
     perf_levelbinds = 0;
     perf_levelflush = 0;
+    /* object-pass counters are filled by renderobjects() during this frame */
+    perf_obj_binds    = 0;
+    perf_obj_switches = 0;
+    perf_obj_objs     = 0;
     {
       int _i;
       for (_i = 0; _i < 10; _i++)
@@ -1552,6 +1559,9 @@ void gameloop(void)
       if (perf_prev != 0)
       {
         perf_frames++;
+        perf_obj_binds_sum += (unsigned long long)perf_obj_binds;
+        perf_obj_switches_sum += (unsigned long long)perf_obj_switches;
+        perf_obj_objs_sum += (unsigned long long)perf_obj_objs;
         if (perf_sync_active)
         {
           int _i;
@@ -1621,6 +1631,14 @@ void gameloop(void)
                     k * (double)perf_sec_max[4], k * (double)perf_sec_max[6],
                     k * (double)perf_sec_max[8], k * (double)perf_sec_max[9],
                     k * (double)perf_sec_max[11], k * (double)perf_sec_max[10]);
+          /* Object pass per frame: how many objects were rendered, how many
+             texture binds that took, and how many were switches to a different
+             texture (the thing the driver's per-switch cost is charged for). */
+          PERF_EMIT("OBJPASS objs %.1f binds %.1f switches %.1f | perobj binds %.2f switches %.2f\n",
+                    (double)perf_obj_objs_sum / n, (double)perf_obj_binds_sum / n,
+                    (double)perf_obj_switches_sum / n,
+                    perf_obj_objs_sum ? (double)perf_obj_binds_sum / (double)perf_obj_objs_sum : 0.0,
+                    perf_obj_objs_sum ? (double)perf_obj_switches_sum / (double)perf_obj_objs_sum : 0.0);
           /* GPU-side split of the same passes.  Only a few frames per report are
              synced, so these are averages over those frames, not over the window.
              A pass whose GPU figure is far above its PERF2 figure is one where
@@ -1758,6 +1776,7 @@ void gameloop(void)
           perf_maxobjs = perf_maxbonds = perf_maxparts = 0;
           perf_maxleveltiles = perf_maxleveldraws = perf_maxlevelflush = 0;
           perf_maxrenders = perf_maxlights = 0;
+          perf_obj_binds_sum = perf_obj_switches_sum = perf_obj_objs_sum = 0;
           perf_spec_ticks       = 0;
           perf_spec_frame_ticks = 0;
           perf_spec_peak_ticks  = 0;
