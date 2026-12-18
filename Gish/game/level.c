@@ -26,6 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <unistd.h>
 #endif
 
+#include "../game/animation.h"
 #include "../game/block.h"
 #include "../game/debug.h"
 #include "../game/editor.h"
@@ -310,6 +311,8 @@ static void unloadleveltextures(void)
 #if defined(GISH_INSTRUMENT)
   int slots = 0;
   unsigned long long bytes = 0;
+  int anislots = 0;
+  unsigned long long anibytes = 0;
 
   for (count = 0; count < 256; count++)
     if (texture[count].sizex > 0 && texture[count].sizey > 0)
@@ -322,6 +325,12 @@ static void unloadleveltextures(void)
     {
       slots++;
       bytes += (unsigned long long)texture[count].sizex * (unsigned long long)texture[count].sizey * 4ULL;
+    }
+  for (count = 1024; count < numofanimations && count < 2048; count++)
+    if (texture[count].sizex > 0 && texture[count].sizey > 0)
+    {
+      anislots++;
+      anibytes += (unsigned long long)texture[count].sizex * (unsigned long long)texture[count].sizey * 4ULL;
     }
 #endif
 
@@ -330,8 +339,28 @@ static void unloadleveltextures(void)
   for (count = 660; count < 672; count++)
     unloadtexture(count);
 
+  /* Enemy animation frames occupy 1024..numofanimations-1.  They used to be
+     loaded once per enemy type and kept for the rest of the run: all 17 types
+     are 554 frames, roughly 46 MB of GPU textures plus the same amount again
+     in the CPU-side copies the loader keeps.  That is permanent pressure on
+     the texture heap, and it leaves hundreds of extra texture objects alive
+     for every pass to switch between.
+
+     setuplevel() only marks a type for loading when animation[].loaded is 0,
+     so the slots, the flags and the slot counter all have to be dropped
+     together.  Ordering is safe: loadlevel() runs this, then gameloop() calls
+     setuplevel() (which marks the types this level places) and that calls
+     loadanimations(), all before setupgame() builds any object.  Nothing can
+     reference a freed frame in between. */
+  for (count = 1024; count < numofanimations && count < 2048; count++)
+    unloadtexture(count);
+  for (count = 0; count < 128; count++)
+    animation[count].loaded = 0;
+  numofanimations = 1024;
+
 #if defined(GISH_INSTRUMENT)
-  perf_mark("level textures unloaded: %d slots %.1f MB", slots, (double)bytes / (1024.0 * 1024.0));
+  perf_mark("level textures unloaded: %d slots %.1f MB, %d animation frames %.1f MB", slots,
+            (double)bytes / (1024.0 * 1024.0), anislots, (double)anibytes / (1024.0 * 1024.0));
 #endif
 }
 

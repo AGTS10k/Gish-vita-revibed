@@ -1161,5 +1161,13 @@ void introscreen(void)
     }
   }
 
+  /* The twelve loading-screen tiles (loading00..loading11, slots 800..811)
+     were drawn only by the fade above; nothing reads them once the intro is
+     over, so hand back their 3 MB of GPU memory and the 3 MB of CPU-side
+     images before the menu proper starts.  The title backdrop (470..481) is
+     kept: the main menu loop redraws it after every game. */
+  for (count = 0; count < 12; count++)
+    unloadtexture(800 + count);
+
   resetmenuitems();
 }
