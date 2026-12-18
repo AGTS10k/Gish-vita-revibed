@@ -134,6 +134,8 @@ static Uint64 perf_simtick;
 static int perf_maxobjs, perf_maxbonds, perf_maxparts;
 /* report-window sums of the object-pass counters filled by render.c */
 static unsigned long long perf_obj_binds_sum, perf_obj_switches_sum, perf_obj_objs_sum;
+static unsigned long long perf_obj_sec_sum[10], perf_obj_type1_sum, perf_obj_basedraws_sum,
+    perf_obj_type1draws_sum, perf_obj_lightbody_sum, perf_obj_lightedge_sum;
 
 #define PERF_SIM(i)                                                                                                    \
   do                                                                                                                   \
@@ -224,7 +226,8 @@ typedef struct
   int         blend;
   int         stencil;
   int         dual;
-  int         bg; /* 4x3 full-screen tiles instead of one small quad */
+  int         bg;   /* 4x3 full-screen tiles instead of one small quad */
+  int         wrap; /* >0: cycle tex indices [tex, tex+wrap) instead of stepping past them */
   const char *label;
 } _texprobe;
 
@@ -233,10 +236,21 @@ static void perf_probe_textures(void)
   static const GLfloat pquad[8] = {-0.045f, -0.06f, 0.045f, -0.06f, 0.045f, 0.06f, -0.045f, 0.06f};
   static const GLfloat ptex[8]  = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
   static const _texprobe probes[] = {
-      {-1, 1, 0, 0, 0, 0, 0, "none"},   {470, 1, 0, 0, 0, 0, 0, "470"},
-      {1, 64, 0, 0, 0, 0, 0, "same64"}, {1, 64, 1, 0, 0, 0, 0, "dist64"},
-      {1, 64, 1, 1, 1, 1, 0, "dist64d"}, {660, 12, 1, 0, 0, 0, 1, "bg12"},
-      {660, 12, 0, 0, 0, 0, 1, "bg1"},
+      {-1, 1, 0, 0, 0, 0, 0, 0, "none"},
+      {470, 1, 0, 0, 0, 0, 0, 0, "470"},
+      {1, 64, 0, 0, 0, 0, 0, 0, "same64"},
+      {1, 64, 1, 0, 0, 0, 0, 0, "dist64"},
+      {1, 64, 1, 1, 1, 1, 0, 0, "dist64d"},
+      /* R23: separate per-draw state cost from per-switch cost, split the
+         state (dual unit vs stencil/blend), and test other texture sets. */
+      {1, 64, 0, 1, 1, 1, 0, 0, "same64d"},     /* one tile, full light-pass state */
+      {660, 64, 0, 1, 1, 1, 0, 0, "same660d"},  /* one backdrop tile, same state */
+      {1, 64, 1, 1, 1, 0, 0, 0, "dist64b"},     /* +blend+stencil, single unit */
+      {1, 64, 1, 0, 0, 1, 0, 0, "dist64u"},     /* +dual unit only */
+      {1024, 64, 1, 1, 1, 1, 0, 32, "anim64d"}, /* animation frames 1024..1055 */
+      {330, 64, 1, 1, 1, 1, 0, 6, "pers64d"},   /* persistent 330..335 */
+      {660, 12, 1, 0, 0, 0, 1, 0, "bg12"},
+      {660, 12, 0, 0, 0, 0, 1, 0, "bg1"},
   };
   GLfloat gquad[8];
   Uint64  pfreq, pstart;
@@ -339,6 +353,8 @@ static void perf_probe_textures(void)
     for (i = 0; i < probes[count].draws; i++)
     {
       tnum = probes[count].tex + i * probes[count].texstep;
+      if (probes[count].wrap > 0)
+        tnum = probes[count].tex + (i * probes[count].texstep) % probes[count].wrap;
 
       if (tnum < 0)
         glDisable(GL_TEXTURE_2D);
@@ -414,10 +430,12 @@ static void perf_probe_textures(void)
   if (pscissor)
     glEnable(GL_SCISSOR_TEST);
 
-  PERF_EMIT("PROBE ms none %.2f | 470 %.2f | same64 %.2f | dist64 %.2f | dist64d %.2f | bg12 %.2f | bg1 %.2f\n",
-            pms[0], pms[1], pms[2], pms[3], pms[4], pms[5], pms[6]);
-  PERF_EMIT("PROBE names %u/%u/%u\n",
-            (unsigned)texture[470].glname, (unsigned)texture[660].glname, (unsigned)texture[1].glname);
+  PERF_EMIT("PROBE ms none %.2f | 470 %.2f | same64 %.2f | dist64 %.2f | dist64d %.2f | same64d %.2f | same660d %.2f | "
+            "dist64b %.2f | dist64u %.2f | anim64d %.2f | pers64d %.2f | bg12 %.2f | bg1 %.2f\n",
+            pms[0], pms[1], pms[2], pms[3], pms[4], pms[5], pms[6], pms[7], pms[8], pms[9], pms[10], pms[11], pms[12]);
+  PERF_EMIT("PROBE names bg470 %u bg660 %u tile1 %u anim1024 %u pers330 %u pers332 %u\n",
+            (unsigned)texture[470].glname, (unsigned)texture[660].glname, (unsigned)texture[1].glname,
+            (unsigned)texture[1024].glname, (unsigned)texture[330].glname, (unsigned)texture[332].glname);
 }
 
 /* Temporary diagnostic: the GL state the next frame inherits, the clocks the
@@ -671,6 +689,11 @@ void gameloop(void)
     perf_obj_binds    = 0;
     perf_obj_switches = 0;
     perf_obj_objs     = 0;
+    perf_obj_type1objs  = 0;
+    perf_obj_basedraws  = 0;
+    perf_obj_type1draws = 0;
+    perf_obj_lightbody  = 0;
+    perf_obj_lightedge  = 0;
     {
       int _i;
       for (_i = 0; _i < 10; _i++)
@@ -679,6 +702,7 @@ void gameloop(void)
         perf_lvlb_tiles[_i] = 0;
         perf_lvlb_draws[_i] = 0;
         perf_lvlb_binds[_i] = 0;
+        perf_obj_sec_ticks[_i] = 0;
       }
     }
     /* specular counters accumulate over the whole report window; only the
@@ -1562,6 +1586,16 @@ void gameloop(void)
         perf_obj_binds_sum += (unsigned long long)perf_obj_binds;
         perf_obj_switches_sum += (unsigned long long)perf_obj_switches;
         perf_obj_objs_sum += (unsigned long long)perf_obj_objs;
+        {
+          int _i;
+          for (_i = 0; _i < 10; _i++)
+            perf_obj_sec_sum[_i] += perf_obj_sec_ticks[_i];
+        }
+        perf_obj_type1_sum += (unsigned long long)perf_obj_type1objs;
+        perf_obj_basedraws_sum += (unsigned long long)perf_obj_basedraws;
+        perf_obj_type1draws_sum += (unsigned long long)perf_obj_type1draws;
+        perf_obj_lightbody_sum += (unsigned long long)perf_obj_lightbody;
+        perf_obj_lightedge_sum += (unsigned long long)perf_obj_lightedge;
         if (perf_sync_active)
         {
           int _i;
@@ -1639,6 +1673,19 @@ void gameloop(void)
                     (double)perf_obj_switches_sum / n,
                     perf_obj_objs_sum ? (double)perf_obj_binds_sum / (double)perf_obj_objs_sum : 0.0,
                     perf_obj_objs_sum ? (double)perf_obj_switches_sum / (double)perf_obj_objs_sum : 0.0);
+          /* R23: where renderobjects() spends the frame, and how many draws
+             each part submits.  "draw ..." figures are the time spent inside
+             the glDrawArrays call itself (a subset of the matching part);
+             "bind" is the time inside glBindTexture calls. */
+          PERF_EMIT("OBJSUB ms/frame type1 %.2f | base %.2f setup %.2f light %.2f tail %.2f | of which draw base %.2f "
+                    "light %.2f type1 %.2f bind %.2f | draws base %.1f lbody %.1f ledge %.1f type1 %.1f | type1objs %.1f\n",
+                    k * (double)perf_obj_sec_sum[0] / n, k * (double)perf_obj_sec_sum[1] / n,
+                    k * (double)perf_obj_sec_sum[2] / n, k * (double)perf_obj_sec_sum[3] / n,
+                    k * (double)perf_obj_sec_sum[4] / n, k * (double)perf_obj_sec_sum[6] / n,
+                    k * (double)perf_obj_sec_sum[5] / n, k * (double)perf_obj_sec_sum[7] / n,
+                    k * (double)perf_obj_sec_sum[8] / n, (double)perf_obj_basedraws_sum / n,
+                    (double)perf_obj_lightbody_sum / n, (double)perf_obj_lightedge_sum / n,
+                    (double)perf_obj_type1draws_sum / n, (double)perf_obj_type1_sum / n);
           /* GPU-side split of the same passes.  Only a few frames per report are
              synced, so these are averages over those frames, not over the window.
              A pass whose GPU figure is far above its PERF2 figure is one where
@@ -1777,6 +1824,10 @@ void gameloop(void)
           perf_maxleveltiles = perf_maxleveldraws = perf_maxlevelflush = 0;
           perf_maxrenders = perf_maxlights = 0;
           perf_obj_binds_sum = perf_obj_switches_sum = perf_obj_objs_sum = 0;
+          perf_obj_type1_sum = perf_obj_basedraws_sum = perf_obj_type1draws_sum = 0;
+          perf_obj_lightbody_sum = perf_obj_lightedge_sum = 0;
+          for (i = 0; i < 10; i++)
+            perf_obj_sec_sum[i] = 0;
           perf_spec_ticks       = 0;
           perf_spec_frame_ticks = 0;
           perf_spec_peak_ticks  = 0;

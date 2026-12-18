@@ -64,6 +64,12 @@ extern int                perf_lvlb_bound; /* set by render.c, reset per pass   
 extern int perf_obj_binds;
 extern int perf_obj_switches;
 extern int perf_obj_objs;
+extern unsigned long long perf_obj_sec_ticks[10];
+extern int perf_obj_type1objs;
+extern int perf_obj_basedraws;
+extern int perf_obj_type1draws;
+extern int perf_obj_lightbody;
+extern int perf_obj_lightedge;
 #endif
 
 #endif /* GISH_GAME_RENDER_H */

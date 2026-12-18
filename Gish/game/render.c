@@ -102,6 +102,20 @@ int          perf_obj_binds;
 int          perf_obj_switches;
 int          perf_obj_objs;
 static GLuint perf_obj_lasttex;
+/* R23: wall-time split of renderobjects() and its draw counts.
+   perf_obj_sec_ticks slots (zeroed every frame by game.c):
+     0 type-1 object branch        1 type-0 base body build + bind + draw
+     2 type-0 per-light setup      3 type-0 per-light loop
+     4 type-0 teardown             5 subset: per-light glDrawArrays time
+     6 subset: base glDrawArrays   7 subset: type-1 glDrawArrays time
+     8 subset: glBindTexture call time in the whole function
+   Subset slots overlap their containing slot and are not added to it. */
+unsigned long long perf_obj_sec_ticks[10];
+int                perf_obj_type1objs;  /* type-1 objects rendered */
+int                perf_obj_basedraws;  /* type-0 base body draws */
+int                perf_obj_type1draws; /* type-1 body + quad draws */
+int                perf_obj_lightbody;  /* per-light body-geometry draws */
+int                perf_obj_lightedge;  /* per-light edge-quad draws */
 #define OBJ_TEXBIND(gl)                                                                                                \
   do                                                                                                                   \
   {                                                                                                                    \
@@ -1433,11 +1447,33 @@ void renderobjects(void)
   float color[4];
   float size;
 
+#if defined(GISH_INSTRUMENT)
+  Uint64 _obt = SDL_GetPerformanceCounter();
+#define OBJ_MARK(i)                                                                                                    \
+  do                                                                                                                   \
+  {                                                                                                                    \
+    Uint64 _on = SDL_GetPerformanceCounter();                                                                          \
+    perf_obj_sec_ticks[i] += (unsigned long long)(_on - _obt);                                                         \
+    _obt = _on;                                                                                                        \
+  } while (0)
+#define OBJ_DRAW_MARK(i, call)                                                                                         \
+  do                                                                                                                   \
+  {                                                                                                                    \
+    Uint64 _od = SDL_GetPerformanceCounter();                                                                          \
+    call;                                                                                                              \
+    perf_obj_sec_ticks[i] += (unsigned long long)(SDL_GetPerformanceCounter() - _od);                                  \
+  } while (0)
+#endif
+
 #if defined(GLES)
   /* the light gradient texture is the same for every object and every light:
      bind it once here instead of once per object per light */
   glActiveTextureARB(GL_TEXTURE1_ARB);
+#if defined(GISH_INSTRUMENT)
+  OBJ_DRAW_MARK(8, glBindTexture(GL_TEXTURE_2D, texture[332].glname));
+#else
   glBindTexture(GL_TEXTURE_2D, texture[332].glname);
+#endif
   glActiveTextureARB(GL_TEXTURE0_ARB);
 #endif
 #if defined(GISH_INSTRUMENT)
@@ -1451,6 +1487,9 @@ void renderobjects(void)
 #endif
     if (objectrender[count].type == 1)
     {
+#if defined(GISH_INSTRUMENT)
+      perf_obj_type1objs++;
+#endif
       if (game.godmode && game.oldschool == 0)
         renderobjectinvisible(count);
       else
@@ -1497,7 +1536,12 @@ void renderobjects(void)
 
 #if defined(GLES)
         glVertexPointer(3, GL_FLOAT, 0, vtx);
+#if defined(GISH_INSTRUMENT)
+        OBJ_DRAW_MARK(7, glDrawArrays(GL_TRIANGLES, 0, 32 * 3));
+        perf_obj_type1draws++;
+#else
         glDrawArrays(GL_TRIANGLES, 0, 32 * 3);
+#endif
         glDisableClientState(GL_VERTEX_ARRAY);
 #else
         glEnd();
@@ -1532,7 +1576,12 @@ void renderobjects(void)
         glTexCoordPointer(2, GL_FLOAT, 0, txA);
       else
         glTexCoordPointer(2, GL_FLOAT, 0, txB);
+#if defined(GISH_INSTRUMENT)
+      OBJ_DRAW_MARK(7, glDrawArrays(GL_TRIANGLE_FAN, 0, 4));
+      perf_obj_type1draws++;
+#else
       glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+#endif
       glDisableClientState(GL_TEXTURE_COORD_ARRAY);
       glDisableClientState(GL_VERTEX_ARRAY);
 #else
@@ -1771,10 +1820,17 @@ void renderobjects(void)
 
         glDisable(GL_LINE_SMOOTH);
       }
+#if defined(GISH_INSTRUMENT)
+      OBJ_MARK(0);
+#endif
     }
     else
     {
+#if defined(GISH_INSTRUMENT)
+      OBJ_DRAW_MARK(8, glBindTexture(GL_TEXTURE_2D, texture[objectrender[count].texturenum].glname));
+#else
       glBindTexture(GL_TEXTURE_2D, texture[objectrender[count].texturenum].glname);
+#endif
       OBJ_TEXBIND(texture[objectrender[count].texturenum].glname);
 
 #if defined(GLES)
@@ -1831,11 +1887,19 @@ void renderobjects(void)
 #if defined(GLES)
       glVertexPointer(3, GL_FLOAT, 0, vtxC);
       glTexCoordPointer(2, GL_FLOAT, 0, texC);
+#if defined(GISH_INSTRUMENT)
+      OBJ_DRAW_MARK(6, glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3));
+      perf_obj_basedraws++;
+#else
       glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3);
+#endif
       glDisableClientState(GL_TEXTURE_COORD_ARRAY);
       glDisableClientState(GL_VERTEX_ARRAY);
 #else
       glEnd();
+#endif
+#if defined(GISH_INSTRUMENT)
+      OBJ_MARK(1);
 #endif
 
       glBlendFunc(GL_SRC_ALPHA, GL_ONE);
@@ -1898,6 +1962,9 @@ void renderobjects(void)
       if (!bodyD)
         glEnableClientState(GL_COLOR_ARRAY);
 #endif
+#if defined(GISH_INSTRUMENT)
+      OBJ_MARK(2);
+#endif
 
       for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
         if (((objectrender[count].lightflags >> lightcount) & 1) == 1)
@@ -1939,7 +2006,12 @@ void renderobjects(void)
             glClientActiveTexture(GL_TEXTURE0);
             glVertexPointer(3, GL_FLOAT, 0, vtxD);
             glTexCoordPointer(2, GL_FLOAT, 0, texD);
+#if defined(GISH_INSTRUMENT)
+            OBJ_DRAW_MARK(5, glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3));
+            perf_obj_lightbody++;
+#else
             glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3);
+#endif
 #else
             glBegin(GL_TRIANGLES);
             glColor4f(level.ambient[1][0], level.ambient[1][1], level.ambient[1][2], objectrender[count].alpha);
@@ -2120,7 +2192,12 @@ void renderobjects(void)
               glTexCoordPointer(2, GL_FLOAT, 0, texT);
               glColorPointer(4, GL_FLOAT, 0, colorT);
               glVertexPointer(3, GL_FLOAT, 0, vtxT);
+#if defined(GISH_INSTRUMENT)
+              OBJ_DRAW_MARK(5, glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numofedges * 6));
+              perf_obj_lightedge++;
+#else
               glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numofedges * 6);
+#endif
             }
 #else
             glEnd();
@@ -2128,6 +2205,9 @@ void renderobjects(void)
           }
 
         }
+#if defined(GISH_INSTRUMENT)
+      OBJ_MARK(3);
+#endif
 
 #if defined(GLES)
       /* client arrays back off for the passes that follow */
@@ -2176,8 +2256,15 @@ void renderobjects(void)
 #endif
           glEnable(GL_TEXTURE_2D);
         }
+#if defined(GISH_INSTRUMENT)
+      OBJ_MARK(4);
+#endif
     }
   }
+#if defined(GISH_INSTRUMENT)
+#undef OBJ_MARK
+#undef OBJ_DRAW_MARK
+#endif
 }
 
 void rendersprites(void)
