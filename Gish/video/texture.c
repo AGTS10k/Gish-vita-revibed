@@ -26,7 +26,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <unistd.h>
 #endif
 
+#include "../game/config.h"
 #include "../game/debug.h"
+#include "../sdl/video.h"
 #include "../sdl/endian.h"
 #include "../sdl/file.h"
 #include "../video/texture.h"
@@ -856,4 +858,64 @@ void setuptexture(int texturenum)
       // printf("GL RES %x\n", glGetError());
     }
   }
+}
+
+/* R24: full GL context reset.  The residual slow state (PERF_BUG.md §4
+   R22/R23) survives every game-level purge, but a fresh process is always
+   fast, so the state lives in the driver context.  Delete the context and
+   create a fresh one on the same window, regenerate every texture name
+   (the old ones die with the context; loaders never generate their own),
+   and re-upload every resident texture from its retained CPU copy.  The
+   atlas name is zeroed: the next buildlevelatlas() regenerates and
+   re-uploads it from the new level's tiles. */
+void resetglcontext(void)
+{
+  int   count;
+  int   reuploaded = 0;
+  void *oldctx     = gishglcontext;
+
+  glFinish();
+  if (gishglcontext != NULL)
+    SDL_GL_DeleteContext(gishglcontext);
+  gishglcontext = NULL;
+
+  /* Mirror the attributes main() sets before SDL_CreateWindow. */
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+  SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, config.stencilbits);
+  if (config.msaa)
+  {
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4);
+  }
+
+  gishglcontext = SDL_GL_CreateContext(globalwindow);
+  TO_DEBUG_LOG("GLRESET old %p new %p err=[%s]\n", oldctx, (void *)gishglcontext, SDL_GetError());
+  if (gishglcontext == NULL)
+    return;
+
+  loadglextentions();
+  glDisable(GL_DEPTH_TEST);
+  glDepthMask(GL_FALSE);
+
+  for (count = 0; count < 2048; count++)
+  {
+    glGenTextures(1, &texture[count].glname);
+    if (texture[count].glnamenormal)
+      glGenTextures(1, &texture[count].glnamenormal);
+    if (texture[count].glnamegloss)
+      glGenTextures(1, &texture[count].glnamegloss);
+  }
+  levelatlas_glname = 0;
+  levelatlas_ready  = 0;
+
+  for (count = 0; count < 2048; count++)
+    if (texture[count].sizex > 0 && texture[count].sizey > 0 && texture[count].rgba[0] != NULL)
+    {
+      setuptexture(count);
+      reuploaded++;
+    }
+
+  TO_DEBUG_LOG("GLRESET reuploaded %d textures\n", reuploaded);
 }

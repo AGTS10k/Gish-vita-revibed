@@ -33,6 +33,7 @@ extern unsigned char *texturemem;
 extern int texturememlen;
 void generatemipmap(int texturenum);
 void setuptexture(int texturenum);
+void resetglcontext(void);
 void unloadtexture(int texturenum);
 int  buildlevelatlas(void);
 void freelevelatlaspixels(void);

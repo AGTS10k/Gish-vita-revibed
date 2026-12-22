@@ -375,6 +375,17 @@ void loadlevel(char *filename)
 
   perf_mark("loadlevel begin %s", filename);
 
+  /* R24: every load after the first starts from a fresh GL context, the
+     state a newly launched process has.  The first load keeps the startup
+     context untouched. */
+  {
+    static int level_loaded_before = 0;
+
+    if (level_loaded_before)
+      resetglcontext();
+    level_loaded_before = 1;
+  }
+
   x                              = 0x17AF2E03;
   fix_boss_logic_when_lights_off = 0;
 

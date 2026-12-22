@@ -228,7 +228,8 @@ int main(int argc, char *argv[])
                                   windowinfo.resolutiony, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL);
   TO_DEBUG_LOG("CreateWindow -> %p err=[%s]\n", (void *)globalwindow, SDL_GetError());
 
-  SDL_GLContext glc = SDL_GL_CreateContext(globalwindow);
+  gishglcontext       = SDL_GL_CreateContext(globalwindow);
+  SDL_GLContext glc = gishglcontext;
 /*
 
   eglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);

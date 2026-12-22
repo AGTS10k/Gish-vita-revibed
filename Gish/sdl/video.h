@@ -37,6 +37,7 @@ extern _sdlvideomode sdlvideomode[4096];
 
 extern SDL_Window *globalwindow;
 extern SDL_GLContext *glcontext;
+extern SDL_GLContext gishglcontext;
 extern SDL_Surface *windowicon;
 
 #if defined(PC_GLES)
