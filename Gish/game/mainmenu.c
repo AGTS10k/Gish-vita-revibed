@@ -635,6 +635,24 @@ void displaylevelbackground(int texturenum, const char *filename)
 
   if (layout == NULL)
   {
+    /* Backdrop file not found (e.g. church5's church.tga, absent even in
+       retail PC 1.6): the tiles never loaded and sample white.  Stretch
+       that white over the full expand width instead of leaving the
+       scissored 4:3 strip with bare border sides, matching 4:3/PC. */
+    if (texture[texturenum].sizex == 0)
+    {
+      width = 800.0f + extra * 2.0f;
+
+      glMatrixMode(GL_MODELVIEW);
+      glLoadIdentity();
+      glTranslatef(-extra / 400.0f, 0.0f, 0.0f);
+      drawbackdropmap(texturenum, 0.0f, 0.0f, 800.0f, 600.0f, 0.0f, 0.0f, width, 600.0f);
+      glLoadIdentity();
+      glMatrixMode(GL_TEXTURE);
+
+      return;
+    }
+
     /* No expand layout for this backdrop: leave it in the 4:3 strip. */
     displaybackground(texturenum);
 
