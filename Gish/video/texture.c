@@ -593,8 +593,8 @@ static void setuppartialtexture(int texturenum, int startx, int starty, int size
   texture[texturenum].glossmap     = 0;
   texture[texturenum].wraps        = GL_CLAMP;
   texture[texturenum].wrapt        = GL_CLAMP;
-  texture[texturenum].magfilter    = GL_NEAREST;
-  texture[texturenum].minfilter    = GL_NEAREST;
+  texture[texturenum].magfilter    = GL_LINEAR;
+  texture[texturenum].minfilter    = GL_LINEAR;
 
   free(texture[texturenum].rgba[0]);
   texture[texturenum].rgba[0] = (unsigned int *)malloc(texture[texturenum].sizex * texture[texturenum].sizey * 4);
