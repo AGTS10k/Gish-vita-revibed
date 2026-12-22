@@ -1634,16 +1634,21 @@ void renderobjects(void)
 
         glDisable(GL_TEXTURE_2D);
 
+#if defined(GLES)
+        /* Outline segments batched into one draw below (was 32 tiny draws). */
+        GLfloat vtxline[32 * 6];
+#endif
         for (count2 = 0; count2 < 32; count2++)
         {
 #if defined(GLES)
-          glEnableClientState(GL_VERTEX_ARRAY);
-          GLfloat vtx[] = {objectrender[count].vertex[count2][0],
-                           objectrender[count].vertex[count2][1],
-                           objectrender[count].vertex[count2][2],
-                           objectrender[count].vertex[((count2 + 1) & 31)][0],
-                           objectrender[count].vertex[((count2 + 1) & 31)][1],
-                           objectrender[count].vertex[((count2 + 1) & 31)][2]};
+          GLfloat *vtx = &vtxline[count2 * 6];
+
+          vtx[0] = objectrender[count].vertex[count2][0];
+          vtx[1] = objectrender[count].vertex[count2][1];
+          vtx[2] = objectrender[count].vertex[count2][2];
+          vtx[3] = objectrender[count].vertex[((count2 + 1) & 31)][0];
+          vtx[4] = objectrender[count].vertex[((count2 + 1) & 31)][1];
+          vtx[5] = objectrender[count].vertex[((count2 + 1) & 31)][2];
 #else
           glBegin(GL_LINES);
 #endif
@@ -1654,9 +1659,6 @@ void renderobjects(void)
             glColor4f(0.25f, 0.25f, 0.25f, 0.5f);
 
 #if defined(GLES)
-          glVertexPointer(3, GL_FLOAT, 0, vtx);
-          glDrawArrays(GL_LINES, 0, 2);
-          glDisableClientState(GL_VERTEX_ARRAY);
 #else
           glVertex3fv(objectrender[count].vertex[count2]);
           glVertex3fv(objectrender[count].vertex[((count2 + 1) & 31)]);
@@ -1664,13 +1666,20 @@ void renderobjects(void)
           glEnd();
 #endif
         }
+#if defined(GLES)
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glVertexPointer(3, GL_FLOAT, 0, vtxline);
+        glDrawArrays(GL_LINES, 0, 64);
+        glDisableClientState(GL_VERTEX_ARRAY);
+#endif
+#if defined(GLES)
+        /* Sticky-hair segments batched into one draw below. */
+        GLfloat vtxAall[32 * 6];
+#endif
         if ((object[objectrender[count].objectnum].button & 4) == 4)
           for (count2 = 0; count2 < 32; count2++)
           {
 #if defined(GLES)
-            index_vtxA = -1;
-            GLfloat vtxA[6];
-            glEnableClientState(GL_VERTEX_ARRAY);
 #else
             glBegin(GL_LINES);
 #endif
@@ -1686,9 +1695,9 @@ void renderobjects(void)
             copyvector(vec, objectrender[count].vertex[count2]);
             scaleaddvectors(vec, vec, normal, 0.1f);
 #if defined(GLES)
-            vtxA[++index_vtxA] = vec[0];
-            vtxA[++index_vtxA] = vec[1];
-            vtxA[++index_vtxA] = vec[2];
+            vtxAall[count2 * 6 + 0] = vec[0];
+            vtxAall[count2 * 6 + 1] = vec[1];
+            vtxAall[count2 * 6 + 2] = vec[2];
 #else
             glVertex3fv(vec);
 #endif
@@ -1702,31 +1711,39 @@ void renderobjects(void)
             copyvector(vec, objectrender[count].vertex[((count2 + 1) & 31)]);
             scaleaddvectors(vec, vec, normal, 0.1f);
 #if defined(GLES)
-            vtxA[++index_vtxA] = vec[0];
-            vtxA[++index_vtxA] = vec[1];
-            vtxA[++index_vtxA] = vec[2];
+            vtxAall[count2 * 6 + 3] = vec[0];
+            vtxAall[count2 * 6 + 4] = vec[1];
+            vtxAall[count2 * 6 + 5] = vec[2];
 #else
             glVertex3fv(vec);
 #endif
 
 #if defined(GLES)
-            glVertexPointer(3, GL_FLOAT, 0, vtxA);
-            glDrawArrays(GL_LINES, 0, 2);
-            glDisableClientState(GL_VERTEX_ARRAY);
 #else
             glEnd();
 #endif
           }
+#if defined(GLES)
+        if ((object[objectrender[count].objectnum].button & 4) == 4)
+        {
+          glEnableClientState(GL_VERTEX_ARRAY);
+          glVertexPointer(3, GL_FLOAT, 0, vtxAall);
+          glDrawArrays(GL_LINES, 0, 64);
+          glDisableClientState(GL_VERTEX_ARRAY);
+        }
+#endif
+#if defined(GLES)
+        /* Sticky hairs (with fade) batched into one draw below; the write
+           counters run across all 32 hairs instead of resetting per hair. */
+        index_vtxB   = -1;
+        index_colorB = -1;
+        GLfloat vtxBall[32 * 12];
+        GLfloat colorBall[32 * 16];
+#endif
         if ((object[objectrender[count].objectnum].button & 1) == 1)
           for (count2 = 0; count2 < 32; count2++)
           {
 #if defined(GLES)
-            index_vtxB   = -1;
-            index_colorB = -1;
-            GLfloat vtxB[12];
-            GLfloat colorB[16];
-            glEnableClientState(GL_VERTEX_ARRAY);
-            glEnableClientState(GL_COLOR_ARRAY);
 #else
             glBegin(GL_LINES);
 #endif
@@ -1751,13 +1768,13 @@ void renderobjects(void)
             copyvector(vec, objectrender[count].vertex[count2]);
             color[3] = 1.0f;
 #if defined(GLES)
-            vtxB[++index_vtxB]     = vec[0];
-            vtxB[++index_vtxB]     = vec[1];
-            vtxB[++index_vtxB]     = vec[2];
-            colorB[++index_colorB] = color[0];
-            colorB[++index_colorB] = color[1];
-            colorB[++index_colorB] = color[2];
-            colorB[++index_colorB] = color[3];
+            vtxBall[++index_vtxB]     = vec[0];
+            vtxBall[++index_vtxB]     = vec[1];
+            vtxBall[++index_vtxB]     = vec[2];
+            colorBall[++index_colorB] = color[0];
+            colorBall[++index_colorB] = color[1];
+            colorBall[++index_colorB] = color[2];
+            colorBall[++index_colorB] = color[3];
 #else
             glColor4fv(color);
             glVertex3fv(vec);
@@ -1765,13 +1782,13 @@ void renderobjects(void)
             addvectors(vec, vec, normal);
             color[3] = 0.0f;
 #if defined(GLES)
-            vtxB[++index_vtxB]     = vec[0];
-            vtxB[++index_vtxB]     = vec[1];
-            vtxB[++index_vtxB]     = vec[2];
-            colorB[++index_colorB] = color[0];
-            colorB[++index_colorB] = color[1];
-            colorB[++index_colorB] = color[2];
-            colorB[++index_colorB] = color[3];
+            vtxBall[++index_vtxB]     = vec[0];
+            vtxBall[++index_vtxB]     = vec[1];
+            vtxBall[++index_vtxB]     = vec[2];
+            colorBall[++index_colorB] = color[0];
+            colorBall[++index_colorB] = color[1];
+            colorBall[++index_colorB] = color[2];
+            colorBall[++index_colorB] = color[3];
 #else
             glColor4fv(color);
             glVertex3fv(vec);
@@ -1780,13 +1797,13 @@ void renderobjects(void)
             scaleaddvectors(vec, vec, objectrender[count].vertex[((count2 + 1) & 31)], 0.5f);
             color[3] = 1.0f;
 #if defined(GLES)
-            vtxB[++index_vtxB]     = vec[0];
-            vtxB[++index_vtxB]     = vec[1];
-            vtxB[++index_vtxB]     = vec[2];
-            colorB[++index_colorB] = color[0];
-            colorB[++index_colorB] = color[1];
-            colorB[++index_colorB] = color[2];
-            colorB[++index_colorB] = color[3];
+            vtxBall[++index_vtxB]     = vec[0];
+            vtxBall[++index_vtxB]     = vec[1];
+            vtxBall[++index_vtxB]     = vec[2];
+            colorBall[++index_colorB] = color[0];
+            colorBall[++index_colorB] = color[1];
+            colorBall[++index_colorB] = color[2];
+            colorBall[++index_colorB] = color[3];
 #else
             glColor4fv(color);
             glVertex3fv(vec);
@@ -1794,27 +1811,34 @@ void renderobjects(void)
             addvectors(vec, vec, normal);
             color[3] = 0.0f;
 #if defined(GLES)
-            vtxB[++index_vtxB]     = vec[0];
-            vtxB[++index_vtxB]     = vec[1];
-            vtxB[++index_vtxB]     = vec[2];
-            colorB[++index_colorB] = color[0];
-            colorB[++index_colorB] = color[1];
-            colorB[++index_colorB] = color[2];
-            colorB[++index_colorB] = color[3];
+            vtxBall[++index_vtxB]     = vec[0];
+            vtxBall[++index_vtxB]     = vec[1];
+            vtxBall[++index_vtxB]     = vec[2];
+            colorBall[++index_colorB] = color[0];
+            colorBall[++index_colorB] = color[1];
+            colorBall[++index_colorB] = color[2];
+            colorBall[++index_colorB] = color[3];
 #else
             glColor4fv(color);
             glVertex3fv(vec);
 #endif
 #if defined(GLES)
-            glVertexPointer(3, GL_FLOAT, 0, vtxB);
-            glColorPointer(4, GL_FLOAT, 0, colorB);
-            glDrawArrays(GL_LINES, 0, 4);
-            glDisableClientState(GL_VERTEX_ARRAY);
-            glDisableClientState(GL_COLOR_ARRAY);
 #else
             glEnd();
 #endif
           }
+#if defined(GLES)
+        if ((object[objectrender[count].objectnum].button & 1) == 1)
+        {
+          glEnableClientState(GL_VERTEX_ARRAY);
+          glEnableClientState(GL_COLOR_ARRAY);
+          glVertexPointer(3, GL_FLOAT, 0, vtxBall);
+          glColorPointer(4, GL_FLOAT, 0, colorBall);
+          glDrawArrays(GL_LINES, 0, 128);
+          glDisableClientState(GL_VERTEX_ARRAY);
+          glDisableClientState(GL_COLOR_ARRAY);
+        }
+#endif
 
         glEnable(GL_TEXTURE_2D);
 
