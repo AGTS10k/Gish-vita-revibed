@@ -879,16 +879,14 @@ void resetglcontext(void)
     SDL_GL_DeleteContext(gishglcontext);
   gishglcontext = NULL;
 
+
   /* Mirror the attributes main() sets before SDL_CreateWindow. */
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, config.stencilbits);
-  if (config.msaa)
-  {
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 4);
-  }
+  SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, gl_window_msaa ? 1 : 0);
+  SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, gl_window_msaa ? 4 : 0);
 
   gishglcontext = SDL_GL_CreateContext(globalwindow);
   TO_DEBUG_LOG("GLRESET old %p new %p err=[%s]\n", oldctx, (void *)gishglcontext, SDL_GetError());

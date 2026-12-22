@@ -218,6 +218,7 @@ int main(int argc, char *argv[])
      set before SDL_CreateWindow below.  The Vita's tile-based GPU keeps the
      four samples in tile memory and resolves them on write-back, so the cost is
      a fraction of what an immediate-mode desktop GPU pays. */
+  gl_window_msaa = config.msaa;
   if (config.msaa)
   {
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);

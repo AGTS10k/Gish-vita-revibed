@@ -29,6 +29,7 @@ _sdlvideomode sdlvideomode[4096];
 SDL_Window *globalwindow = NULL;
 SDL_GLContext *glcontext = NULL;
 SDL_GLContext gishglcontext = NULL;
+int           gl_window_msaa = 0;
 SDL_Surface *windowicon  = NULL;
 
 void listvideomodes(void)

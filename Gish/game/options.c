@@ -241,7 +241,8 @@ static void specularaachange(void)
   config.specularaa ^= 1;
 }
 
-/* MSAA is baked into the EGL config before the window exists, so this only
+/* MSAA is baked into the EGL config before the window exists (and this SDL
+   backend cannot recreate its GLES window surface mid-process), so this only
    changes what the next launch asks for - hence the hint under the row. */
 static void msaachange(void)
 {
