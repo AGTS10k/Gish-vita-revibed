@@ -313,6 +313,7 @@ void drawmenuitems(void)
   int xoffset, yoffset;
   char labelascii, hotletter;
   float vec[3];
+  float itembright;
 
   for (count = 0; count < numofmenuitems; count++)
   {
@@ -331,9 +332,18 @@ void drawmenuitems(void)
     else if (keyboardlabel[menuitem[count].hotkey][0] != 0 && keyboardlabel[menuitem[count].hotkey][1] == 0)
       hotletter = keyboardlabel[menuitem[count].hotkey][0];
 
+    /* Items bound straight to a pad button (Back on Circle, Save on Start,
+       page keys on L/R...) are always-live actions, not a selection, so
+       they draw at full brightness instead of the dimmed unselected level.
+       They also stay on font00 even when "selected": font01 has no button
+       glyphs.  Bounds-disabled ones (highlight 0) stay dim as before. */
+    itembright = (menuitem[count].padbutton != -1 && menuitem[count].nosel && menuitem[count].highlight != 0)
+                     ? 1.0f
+                     : (float)(menuitem[count].highlight + 1) / 4;
+
     if (menuitem[count].texturenum == -1)
     {
-      if (menuitem[count].highlight < 2)
+      if (menuitem[count].highlight < 2 || (menuitem[count].padbutton != -1 && menuitem[count].nosel))
         font.texturenum = 0;
       else
         font.texturenum = 1;
@@ -363,9 +373,9 @@ void drawmenuitems(void)
             break;
           }
           drawtext("/c", menuitem[count].x + count2 * menuitem[count].textsize, menuitem[count].y,
-                   menuitem[count].textsize, (float)(menuitem[count].r * (menuitem[count].highlight + 1)) / 4,
-                   (float)(menuitem[count].g * (menuitem[count].highlight + 1)) / 4,
-                   (float)(menuitem[count].b * (menuitem[count].highlight + 1)) / 4, 1.0f,
+                   menuitem[count].textsize, (float)(menuitem[count].r * itembright),
+                   (float)(menuitem[count].g * itembright),
+                   (float)(menuitem[count].b * itembright), 1.0f,
                    menuitem[count].label[count2]);
 
           count2++;
@@ -375,9 +385,9 @@ void drawmenuitems(void)
       while (count2 < menuitem[count].sizex && menuitem[count].label[count2] != 0)
       {
         drawtext("/c", menuitem[count].x + count2 * menuitem[count].textsize, menuitem[count].y,
-                 menuitem[count].textsize, (float)(menuitem[count].r * (menuitem[count].highlight + 1)) / 4,
-                 (float)(menuitem[count].g * (menuitem[count].highlight + 1)) / 4,
-                 (float)(menuitem[count].b * (menuitem[count].highlight + 1)) / 4, 1.0f, menuitem[count].label[count2]);
+                 menuitem[count].textsize, (float)(menuitem[count].r * itembright),
+                 (float)(menuitem[count].g * itembright),
+                 (float)(menuitem[count].b * itembright), 1.0f, menuitem[count].label[count2]);
         count2++;
       }
 

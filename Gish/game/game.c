@@ -542,9 +542,16 @@ static void perf_emit_glstate(void)
 
 #endif /* GISH_INSTRUMENT */
 
+/* Set when the in-game menu closes: player 1's inputs stay swallowed until
+   the confirm button is released, so the press that dismissed the menu
+   (usually also Jump) cannot leak straight into gameplay.  Cleared in
+   getinputs(). */
+static int swallowp1input;
+
 void gameloop(void)
 {
   int count, count2;
+  int wasingamemenu;
   unsigned int simtimer;
   int simcount;
   int frametimer;
@@ -760,6 +767,7 @@ void gameloop(void)
       createmenuitem("", 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_ESC);
       setmenuitem(MO_PADBUTTON, VBTN_START);
+      setmenuitem(MO_NOSEL);
       setmenuitem(MO_SET, &game.exit, GAMEEXIT_INGAMEMENU);
     }
     if (game.exit == GAMEEXIT_INGAMEMENU)
@@ -770,7 +778,6 @@ void gameloop(void)
       {
         createmenuitem(TXT_RETURN_TO_GAME, (320 | TEXT_CENTER), count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(MO_HOTKEY, SCAN_ESC);
-        setmenuitem(MO_PADBUTTON, VBTN_START);
         setmenuitem(MO_SET, &game.exit, GAMEEXIT_NONE);
       }
       else
@@ -842,6 +849,7 @@ void gameloop(void)
     checkkeyboard();
     checkmouse();
     checkjoystick();
+    wasingamemenu = (game.exit == GAMEEXIT_INGAMEMENU);
     checkmenuitems();
 
     if (game.exit == GAMEEXIT_INGAMEMENU)
@@ -854,6 +862,16 @@ void gameloop(void)
           game.exit          = GAMEEXIT_NONE;
           menuitem[1].active = 0;
         }
+
+    /* Start dismisses the menu directly, without activating Return To Game:
+       routing it through the item made Return flash bright for a frame. */
+    if (wasingamemenu && game.exit == GAMEEXIT_INGAMEMENU && control[0].joysticknum != -1)
+      if (joystick[control[0].joysticknum].button[VBTN_START]
+          && !prevjoystick[control[0].joysticknum].button[VBTN_START])
+        game.exit = GAMEEXIT_NONE;
+
+    if (wasingamemenu && game.exit == GAMEEXIT_NONE)
+      swallowp1input = 1;
 
     if (game.dialog > 0)
     {
@@ -2031,8 +2049,21 @@ void getinputs(void)
     object[count].axis[1] = 0.0f;
     object[count].button  = 0;
   }
+
+  if (swallowp1input)
+  {
+    int padnum = control[0].joysticknum;
+
+    if (padnum < 0 || padnum >= numofjoysticks)
+      padnum = 0;
+    if (padnum >= numofjoysticks || !joystick[padnum].button[menuconfirmbutton()])
+      swallowp1input = 0;
+  }
+
   for (count = 0; count < CONTROLS_LENGTH; count++)
   {
+    if (count == 0 && swallowp1input)
+      continue;
     if (keyboard[control[count].key[KEYALIAS_LEFT]])
       object[count].axis[0] -= 1.0f;
     if (keyboard[control[count].key[KEYALIAS_RIGHT]])
