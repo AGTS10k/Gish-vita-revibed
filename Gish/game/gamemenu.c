@@ -210,8 +210,10 @@ void pregamemenu(void)
     setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
     setmenuitem(MO_NOSEL);
 
-    createmenuitem(TXT_START, (320 | TEXT_CENTER), 320, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_CONFIRM, TXT_START), (320 | TEXT_CENTER), 320, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_S);
+    setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+    setmenuitem(MO_NOSEL);
 
     checksystemmessages();
     checkkeyboard();

@@ -100,7 +100,11 @@ void highscoremenu(int levelnum)
 
     if (won)
       if (!replaysaved)
-        createmenuitem(TXT_SAVEREPLAY, 96, 356, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      {
+        createmenuitem(btnlabel(VBTN_SELECT, TXT_SAVEREPLAY), 96, 356, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+        setmenuitem(MO_PADBUTTON, VBTN_SELECT);
+        setmenuitem(MO_NOSEL);
+      }
 
     if (!won)
     {
