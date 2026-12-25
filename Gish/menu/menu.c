@@ -31,6 +31,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../video/text.h"
 #include "../video/texture.h"
 
+#ifdef __vita__
+#include <psp2/apputil.h>
+#include <psp2/system_param.h>
+#endif
+
 #include <stdio.h>
 #include <string.h>
 
@@ -78,7 +83,9 @@ void checkmenuitems(void)
           if (mouse.y >= menuitem[count].y)
             if (mouse.y < menuitem[count].y + menuitem[count].sizey * menuitem[count].textsize)
             {
-              menuitem[count].highlight = 2;
+              /* Unselectable items stay clickable but never take the bright
+                 highlight: font1 (the highlight font) has no button glyphs. */
+              menuitem[count].highlight = menuitem[count].nosel ? 1 : 2;
               if (mouse.lmb && !prevmouse.lmb)
                 menuitem[count].active = 1;
               font.cursornum = menuitem[count].cursornum;
@@ -86,6 +93,16 @@ void checkmenuitems(void)
 
       if (!menuinputkeyboard)
         if (keyboard[menuitem[count].hotkey] && (!prevkeyboard[menuitem[count].hotkey] || menuitem[count].repeat))
+          menuitem[count].active = 1;
+
+      /* Direct pad binding (Back/Cancel on the cancel button, Save on Start,
+         page keys on L/R...).  Gated like navigation: while a caller has
+         joystickmenu off (a rebind row is armed, a name field is open) these
+         presses must not fire - Circle belongs to the mapper there, not to
+         Back. */
+      if (!menuinputkeyboard && joystickmenu && menuitem[count].padbutton != -1 && control[0].joysticknum != -1)
+        if (joystick[control[0].joysticknum].button[menuitem[count].padbutton]
+            && !prevjoystick[control[0].joysticknum].button[menuitem[count].padbutton])
           menuitem[count].active = 1;
 
       if (menuitem[count].type == 2 && *(int *)menuitem[count].inputpointer)
@@ -108,8 +125,24 @@ void checkmenuitems(void)
       if (joymenunum >= numofmenuitems)
         joymenunum = 0;
 
-      if (menuitem[joymenunum].highlight != 0)
+      if (menuitem[joymenunum].highlight != 0 && !menuitem[joymenunum].nosel)
       {
+#ifdef __vita__
+        /* Confirm is the region-assigned face button (Cross/Circle by the
+           system setting), read straight off player 1's pad; pad 0 stands
+           in when player 1 has no pad assigned.  The old Enter-key and
+           button[8] (Start) paths are retired on Vita: Start is the
+           in-game pause button now, not a menu confirm. */
+        {
+          int padnum = control[0].joysticknum;
+
+          if (padnum < 0 || padnum >= numofjoysticks)
+            padnum = 0;
+          if (padnum < numofjoysticks)
+            if (joystick[padnum].button[menuconfirmbutton()] && !prevjoystick[padnum].button[menuconfirmbutton()])
+              menuitem[joymenunum].active = 1;
+        }
+#else
         if (keyboard[SCAN_ENTER] && !prevkeyboard[SCAN_ENTER])
           menuitem[joymenunum].active = 1;
 
@@ -118,8 +151,9 @@ void checkmenuitems(void)
             if (joystick[control[0].joysticknum].button[control[0].button[8]]
                 && !prevjoystick[control[0].joysticknum].button[control[0].button[8]])
               menuitem[joymenunum].active = 1;
+#endif
       }
-      if (menuitem[joymenunum].highlight == 1)
+      if (menuitem[joymenunum].highlight == 1 && !menuitem[joymenunum].nosel)
         menuitem[joymenunum].highlight = 2;
 
       count2 = 0;
@@ -229,12 +263,14 @@ void checkmenuitems(void)
          exists but cannot be used (the Music row while Sound is Off), and such
          items come in runs, so a single advance is not enough: the loop walks
          in the pressed direction until it finds a usable item, wrapping like
-         the plain step above.  With no input (count2 == 0) it moves forward,
+         the plain step above.  Unselectable (nosel) items are skipped the
+         same way - they keep their mouse/touch click but pad navigation
+         never lands on them.  With no input (count2 == 0) it moves forward,
          which is how the selection gets off an item that just became disabled
          under it - e.g. Sound switched off while Music was selected.  If every
          item were disabled the loop gives up after one full lap; that is
          harmless, nothing can be activated anyway. */
-      if (menuitem[joymenunum].highlight == 0)
+      if (menuitem[joymenunum].highlight == 0 || menuitem[joymenunum].nosel)
       {
         if (count2 == 0)
           count2 = 1;
@@ -248,7 +284,7 @@ void checkmenuitems(void)
           if (joymenunum >= numofmenuitems)
             joymenunum = 0;
 
-          if (menuitem[joymenunum].highlight != 0)
+          if (menuitem[joymenunum].highlight != 0 && !menuitem[joymenunum].nosel)
             break;
         }
       }
@@ -557,6 +593,8 @@ void createmenuitem(char *label, int x, int y, int textsize, float r, float g, f
   menuitem[numofmenuitems].hotkeyletter = 0;
   menuitem[numofmenuitems].repeat       = 0;
   menuitem[numofmenuitems].highlight    = 1;
+  menuitem[numofmenuitems].padbutton    = -1;
+  menuitem[numofmenuitems].nosel        = 0;
   menuitem[numofmenuitems].value        = 0;
   menuitem[numofmenuitems].inputtype    = 0;
   menuitem[numofmenuitems].inputpointer = NULL;
@@ -655,6 +693,10 @@ void setmenuitem(int option, ...)
     menuitem[numofmenuitems - 1].cursornum = va_arg(ap, int);
   if (option == MO_BACKGROUND)
     menuitem[numofmenuitems - 1].background = va_arg(ap, int);
+  if (option == MO_PADBUTTON)
+    menuitem[numofmenuitems - 1].padbutton = menubtnresolve(va_arg(ap, int));
+  if (option == MO_NOSEL)
+    menuitem[numofmenuitems - 1].nosel = 1;
 
   va_end(ap);
 }
@@ -674,6 +716,8 @@ void createmenuitemempty(void)
   menuitem[numofmenuitems].hotkey       = 0;
   menuitem[numofmenuitems].hotkeyletter = 0;
   menuitem[numofmenuitems].highlight    = 0;
+  menuitem[numofmenuitems].padbutton    = -1;
+  menuitem[numofmenuitems].nosel        = 0;
   menuitem[numofmenuitems].value        = 0;
   menuitem[numofmenuitems].inputtype    = 0;
   menuitem[numofmenuitems].inputpointer = NULL;
@@ -804,13 +848,72 @@ char *joylabel(int button)
   return "";
 }
 
+/* Region-resolved confirm/cancel pair, read once from the system setting
+   (Japanese consoles confirm with Circle).  Everything menu-facing goes
+   through menubtnresolve()/btnlabel() with VBTN_CONFIRM/VBTN_CANCEL, so
+   call sites never branch on region. */
+static int menuconfirmbtn = -1;
+static int menucancelbtn  = -1;
+
+static void menuinitbuttons(void)
+{
+  if (menuconfirmbtn != -1)
+    return;
+
+#ifdef __vita__
+  {
+    int assign = SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS;
+    int value  = assign;
+
+    if (sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_ENTER_BUTTON, &value) == 0)
+      assign = value;
+    if (assign == SCE_SYSTEM_PARAM_ENTER_BUTTON_CIRCLE)
+    {
+      menuconfirmbtn = VBTN_CIRCLE;
+      menucancelbtn  = VBTN_CROSS;
+    }
+    else
+    {
+      menuconfirmbtn = VBTN_CROSS;
+      menucancelbtn  = VBTN_CIRCLE;
+    }
+  }
+#else
+  menuconfirmbtn = VBTN_CROSS;
+  menucancelbtn  = VBTN_CIRCLE;
+#endif
+}
+
+int menubtnresolve(int btn)
+{
+  menuinitbuttons();
+  if (btn == VBTN_CONFIRM)
+    return menuconfirmbtn;
+  if (btn == VBTN_CANCEL)
+    return menucancelbtn;
+  return btn;
+}
+
+int menuconfirmbutton(void) { return menubtnresolve(VBTN_CONFIRM); }
+
+/* "<button glyph><text>" with no space, for createmenuitem(): the returned
+   scratch buffer is copied straight into the item label.  joylabel() gives
+   two-cell glyphs for L1/R1, so those labels grow by two cells. */
+char *btnlabel(int btn, const char *text)
+{
+  static char buf[80];
+
+  snprintf(buf, sizeof(buf), "%s%s", joylabel(menubtnresolve(btn)), text);
+  return buf;
+}
+
 #ifdef __vita__
 
 /* The Vita has no keyboard, so string fields (player names, mappack names)
    use the arcade high-score style entry instead of the typing path: the
    character under the caret cycles through the printable part of the font
    atlas, Up forwards and Down backwards, Left and Right move the caret and
-   Start accepts.
+   the confirm button accepts (Square deletes).
 
    Only atlas glyphs can be produced, so there is nothing to validate on the
    way in - the field can never hold a character the font cannot draw. */
@@ -1016,11 +1119,11 @@ static void menunameentry(void)
       nameentrymove(count == 2 ? -1 : 1);
   }
 
-  /* Start accepts the name. */
+  /* The confirm button accepts the name. */
   pressed = 0;
   if (control[0].joysticknum != -1)
-    if (joystick[control[0].joysticknum].button[control[0].button[8]]
-        && !prevjoystick[control[0].joysticknum].button[control[0].button[8]])
+    if (joystick[control[0].joysticknum].button[menuconfirmbutton()]
+        && !prevjoystick[control[0].joysticknum].button[menuconfirmbutton()])
       pressed = 1;
   if (keyboard[SCAN_ENTER] && !prevkeyboard[SCAN_ENTER])
     pressed = 1;
@@ -1044,10 +1147,10 @@ static void menunameentry(void)
     menuitem[currentmenuitem].active = 0;
   }
 
-  /* Select deletes the character under the caret. */
+  /* Square deletes the character under the caret (mirrors the OSK). */
   if (control[0].joysticknum != -1)
-    if (joystick[control[0].joysticknum].button[10]
-        && !prevjoystick[control[0].joysticknum].button[10])
+    if (joystick[control[0].joysticknum].button[VBTN_SQUARE]
+        && !prevjoystick[control[0].joysticknum].button[VBTN_SQUARE])
       nameentrydelete();
 
   strcpy(menuitem[currentmenuitem].inputpointer, menuinput);

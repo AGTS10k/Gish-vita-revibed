@@ -67,8 +67,9 @@ void custommenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_EXIT, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_EXIT), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
     count = 352;
     createmenuitem(TXT_PLAY_CAMPAIGN, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_C);
@@ -177,8 +178,9 @@ void loadlevelmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     count = 0;
     for (count2 = 0; count2 < 8; count2++)
@@ -200,15 +202,19 @@ void loadlevelmenu(void)
         count++;
       }
 
-    createmenuitem(TXT_PAGE_UP, (304 | TEXT_END), 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_L1, TXT_PAGE_UP), (304 | TEXT_END), 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_PAGEUP);
     setmenuitem(MO_SET, &pagenum, pagenum - 24);
+    setmenuitem(MO_PADBUTTON, VBTN_L1);
+    setmenuitem(MO_NOSEL);
     if (pagenum < 24)
       setmenuitem(MO_HIGHLIGHT, 0);
 
-    createmenuitem(TXT_PAGE_DOWN, 320, 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_R1, TXT_PAGE_DOWN), 320, 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_PAGEDOWN);
     setmenuitem(MO_SET, &pagenum, pagenum + 24);
+    setmenuitem(MO_PADBUTTON, VBTN_R1);
+    setmenuitem(MO_NOSEL);
     if (pagenum + 24 >= numoffiles)
       setmenuitem(MO_HIGHLIGHT, 0);
 
@@ -218,22 +224,12 @@ void loadlevelmenu(void)
     checkjoystick();
     checkmenuitems();
 
-    /* L1 and R1 page the list.  The Page Up / Page Down rows under the columns
-       do the same thing, but on a 137 level list walking the d-pad down to
-       them costs more presses than the page itself. */
-    if (control[0].joysticknum != -1)
-    {
-      if (joystick[control[0].joysticknum].button[4] && !prevjoystick[control[0].joysticknum].button[4])
-        pagenum -= 24;
-      if (joystick[control[0].joysticknum].button[5] && !prevjoystick[control[0].joysticknum].button[5])
-        pagenum += 24;
-    }
     if (pagenum < 0)
       pagenum = 0;
     if (pagenum >= numoffiles)
       pagenum = numoffiles > 0 ? ((numoffiles - 1) / 24) * 24 : 0;
 
-    /* Keep the menu theme fed.  It is already playing when this screen opens
+    /* The theme is already playing when this screen opens
        (the caller no longer stops it), so checkmusic() only acts if the track
        ran out - in which case the theme starts over instead of the screen
        going silent. */
@@ -249,10 +245,6 @@ void loadlevelmenu(void)
     drawtext(TXT_LOAD_LEVEL, (320 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmenuitems();
-
-    /* Drawn after drawmenuitems(), which leaves the app font selected - that
-       is the one holding the controller glyphs. */
-    drawtext(TXT_HINT_LIST, (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -309,8 +301,9 @@ void playcampaignmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     count = 0;
     for (count2 = 0; count2 < 8; count2++)
@@ -332,15 +325,19 @@ void playcampaignmenu(void)
         count++;
       }
 
-    createmenuitem(TXT_PAGE_UP, (304 | TEXT_END), 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_L1, TXT_PAGE_UP), (304 | TEXT_END), 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_PAGEUP);
     setmenuitem(MO_SET, &pagenum, pagenum - 24);
+    setmenuitem(MO_PADBUTTON, VBTN_L1);
+    setmenuitem(MO_NOSEL);
     if (pagenum < 24)
       setmenuitem(MO_HIGHLIGHT, 0);
 
-    createmenuitem(TXT_PAGE_DOWN, 320, 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_R1, TXT_PAGE_DOWN), 320, 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_PAGEDOWN);
     setmenuitem(MO_SET, &pagenum, pagenum + 24);
+    setmenuitem(MO_PADBUTTON, VBTN_R1);
+    setmenuitem(MO_NOSEL);
     if (pagenum + 24 >= numoffiles)
       setmenuitem(MO_HIGHLIGHT, 0);
 
@@ -350,14 +347,6 @@ void playcampaignmenu(void)
     checkjoystick();
     checkmenuitems();
 
-    /* L1 and R1 page the list, exactly as in the Load Level screen. */
-    if (control[0].joysticknum != -1)
-    {
-      if (joystick[control[0].joysticknum].button[4] && !prevjoystick[control[0].joysticknum].button[4])
-        pagenum -= 24;
-      if (joystick[control[0].joysticknum].button[5] && !prevjoystick[control[0].joysticknum].button[5])
-        pagenum += 24;
-    }
     if (pagenum < 0)
       pagenum = 0;
     if (pagenum >= numoffiles)
@@ -377,8 +366,6 @@ void playcampaignmenu(void)
     drawtext(TXT_PLAY_CAMPAIGN, (320 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmenuitems();
-
-    drawtext(TXT_HINT_LIST, (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -419,8 +406,9 @@ void campaignmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     count = 352;
     if (playermappack[playernum].levelnum > 0)
@@ -667,8 +655,9 @@ void newmappackmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     createmenuitem(TXT_SAVE, (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     createmenuitem(TXT_ADD_LEVEL, (640 | TEXT_END), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f);

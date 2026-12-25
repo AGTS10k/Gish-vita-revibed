@@ -62,6 +62,7 @@ void playermenu(void)
   int deleteplayer;
   int deletewait;
   int nameentrystarted;
+  int namewasopen;
 
   resetmenuitems();
 
@@ -84,8 +85,9 @@ void playermenu(void)
        the bottom of this function and wipe the name being asked about. */
     if (!deleteplayer || playernum == -1)
     {
-      createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_HOTKEY, SCAN_ESC);
+      createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+      setmenuitem(MO_NOSEL);
     }
 
     if (playernum == -1)
@@ -117,8 +119,10 @@ void playermenu(void)
       count += 40;
 
       count += 16;
-      createmenuitem(TXT_DELETE_PLAYER, 64, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(btnlabel(VBTN_SELECT, TXT_DELETE_PLAYER), 64, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_TOGGLE, &deleteplayer);
+      setmenuitem(MO_PADBUTTON, VBTN_SELECT);
+      setmenuitem(MO_NOSEL);
     }
     else if (!deleteplayer)
     {
@@ -155,6 +159,7 @@ void playermenu(void)
       nameentrystarted = 1;
       joystickmenu = 0;
     }
+    namewasopen = (numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1);
     checkmenuitems();
     joystickmenu = 1;
 
@@ -165,13 +170,13 @@ void playermenu(void)
 
     if (playernum != -1)
     {
-      if (numofmenuitems > 3)
-      {
-        if (player[playernum].name[0] != 0)
-          menuitem[2].active = 1;
-        else
-          menuitem[1].active = 1;
-      }
+      /* Accepting an empty name cancels the entry and drops back to the
+         player list instead of re-arming the field. */
+      if (namewasopen && !(numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1)
+          && player[playernum].name[0] == 0)
+        playernum = -1;
+      else if (numofmenuitems > 3 && player[playernum].name[0] != 0)
+        menuitem[2].active = 1;
     }
 
     setuptextdisplay();
@@ -237,17 +242,21 @@ void playermenu(void)
     }
 
 #ifdef __vita__
-    /* Button legend along the very bottom.  The name editor, the delete
-       question and the list answer to different buttons, so it follows
-       whichever one is in front of the player.  The glyphs live in the port's
-       font00, not the data font that drawmenuitems() may have left selected. */
+    /* Button hints.  The name editor keeps its bottom legend; the delete
+       question puts its hint right under the question text instead of along
+       the bottom.  The glyphs live in the port's font00, not the data font
+       that drawmenuitems() may have left selected. */
     font.texturenum = 0;
     if (numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1)
-      drawtext("/s", (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f, TXT_HINT_NAMEENTRY);
+    {
+      char namehint[128];
+
+      snprintf(namehint, sizeof(namehint), "\x83\x82Letter  \x80\x81Move  \x84Delete  %sConfirm",
+               joylabel(menuconfirmbutton()));
+      drawtext("/s", (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f, namehint);
+    }
     else if (deleteplayer && playernum != -1)
-      drawtext("/s", (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f, TXT_HINT_DELETE);
-    else
-      drawtext("/s", (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f, TXT_HINT_PLAYERLIST);
+      drawtext("/s", (320 | TEXT_CENTER), 80, 16, 1.0f, 1.0f, 1.0f, 1.0f, TXT_HINT_DELETE);
 #endif
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -466,8 +475,9 @@ void playerstartmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     /* PC v1.6 order and wording: Continue Game / Reset Game, Collection Game,
        Play Room, View Replays, Custom Levels.  The row indices are remembered
@@ -730,8 +740,9 @@ void playerdifficultymenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_CANCEL, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_CANCEL), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
     count = 352;
     createmenuitem(TXT_EASY, 48, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_E);
@@ -828,8 +839,9 @@ void collectionmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     count = 320;
     createmenuitem(TXT_LEVEL " 1", 64, count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -959,8 +971,9 @@ void singlelevelmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     count = 320;
     createmenuitem(TXT_LEVEL " 1-1", 64, count, 12, 1.0f, 1.0f, 1.0f, 1.0f);

@@ -759,6 +759,7 @@ void gameloop(void)
     {
       createmenuitem("", 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_ESC);
+      setmenuitem(MO_PADBUTTON, VBTN_START);
       setmenuitem(MO_SET, &game.exit, GAMEEXIT_INGAMEMENU);
     }
     if (game.exit == GAMEEXIT_INGAMEMENU)
@@ -769,6 +770,7 @@ void gameloop(void)
       {
         createmenuitem(TXT_RETURN_TO_GAME, (320 | TEXT_CENTER), count, 16, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(MO_HOTKEY, SCAN_ESC);
+        setmenuitem(MO_PADBUTTON, VBTN_START);
         setmenuitem(MO_SET, &game.exit, GAMEEXIT_NONE);
       }
       else

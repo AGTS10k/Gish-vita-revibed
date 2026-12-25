@@ -39,6 +39,30 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define MO_CURSOR 13
 #define MO_BACKGROUND 14
 #define MO_HOTKEYLETTER 15
+#define MO_PADBUTTON 16
+#define MO_NOSEL 17
+
+/* Logical pad buttons for MO_PADBUTTON / btnlabel().  Values 0-11 are the
+   SDL_VitaJoystick enumeration order (see joylabel()); CONFIRM/CANCEL are
+   resolved through the system enter-button assignment (Cross/Circle swap
+   on Japanese consoles), so call sites never branch on region. */
+enum
+{
+  VBTN_TRIANGLE = 0,
+  VBTN_CIRCLE   = 1,
+  VBTN_CROSS    = 2,
+  VBTN_SQUARE   = 3,
+  VBTN_L1       = 4,
+  VBTN_R1       = 5,
+  VBTN_DOWN     = 6,
+  VBTN_LEFT     = 7,
+  VBTN_UP       = 8,
+  VBTN_RIGHT    = 9,
+  VBTN_SELECT   = 10,
+  VBTN_START    = 11,
+  VBTN_CONFIRM  = 100,
+  VBTN_CANCEL   = 101
+};
 
 void checkmenuitems(void);
 void drawmenuitems(void);
@@ -75,6 +99,12 @@ typedef struct
   int repeat;
   int highlight;
   int prevhighlight;
+  /* Physical SDL joystick button that activates this item on press edge,
+     -1 for none.  Set with MO_PADBUTTON. */
+  int padbutton;
+  /* Item takes no part in pad navigation (Back/Cancel-style actions bound
+     straight to a button) but stays clickable.  Set with MO_NOSEL. */
+  int nosel;
   int prevactive;
   int active;
   int value;
@@ -104,5 +134,8 @@ extern int currentmenuitem;
 extern char keyboardlabel[323][16];
 
 char *joylabel(int button);
+int   menubtnresolve(int btn);
+int   menuconfirmbutton(void);
+char *btnlabel(int btn, const char *text);
 
 #endif /* GISH_MENU_MENU_H */

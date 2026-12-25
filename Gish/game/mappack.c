@@ -66,17 +66,22 @@ void mappackpostgamemenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
     if (playermappack[playernum].levelnum != mappack.numoflevels)
     {
-      createmenuitem(TXT_NEXTLEVEL, (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(btnlabel(VBTN_CONFIRM, TXT_NEXTLEVEL), (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_N);
+      setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+      setmenuitem(MO_NOSEL);
     }
     else
     {
-      createmenuitem(TXT_ENDING, (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(btnlabel(VBTN_CONFIRM, TXT_ENDING), (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_N);
+      setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+      setmenuitem(MO_NOSEL);
     }
 
     checksystemmessages();
@@ -180,8 +185,9 @@ void mappackpregamemenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     createmenuitem(TXT_START, (320 | TEXT_CENTER), 320, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_S);
@@ -315,8 +321,9 @@ void mappackendingmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     checksystemmessages();
     checkkeyboard();

@@ -144,13 +144,16 @@ static void drawvolume(float volume, int x, int y, float brightness)
 }
 
 /* Vita port: the pad buttons that may never be bound from inside the game -
-   d-pad down/left/up/right (6-9), Select (10) and Start (11).  The d-pad and
-   Start drive menu navigation (checkmenuitems() moves with buttons 2/3 and
-   activates with button 8), so binding them could leave the console with no
-   way back into Options; Select is the rebind cancel key.  While a row is
-   waiting for a button these presses are ignored by the rebind scans, but
-   config.txt can still assign them - the game keeps reading whatever is
-   stored there (player 1's Start, for example, is fixed at 11). */
+   d-pad down/left/up/right (6-9), Select (10) and Start (11).  The d-pad
+   drives menu navigation, Select cancels a rebind row and Start is the
+   in-game pause button, so binding any of them could leave the console
+   with no way back into Options.  While a row is waiting for a button these
+   presses are ignored by the rebind scans, but config.txt can still assign
+   them - the game keeps reading whatever is stored there.  Everything else
+   (the four face buttons and L1/R1) stays mappable, including the menu
+   confirm/cancel pair: while a row waits, pad confirm/cancel do not fire
+   (checkmenuitems() navigation is gated off), so a press meant as the new
+   binding cannot also arm the row or leave the screen. */
 static int reservedbutton(int button)
 {
   return button >= 6 && button <= 11;
@@ -323,10 +326,11 @@ void optionsmenu(void)
       /* Vita port: "Back" is called "Save" now, because leaving this screen
          writes config.txt (see the saveconfig() call after the loop) - the
          old Exit-item-only save was never reached when the app was closed
-         from the LiveArea.  ESC still closes the screen; the label has no
-         hotkey letter because ESC has no letter to highlight. */
-      createmenuitem(TXT_SAVE, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_HOTKEY, SCAN_ESC);
+         from the LiveArea.  Bound to Start (like the in-game pause) and not
+         part of pad navigation. */
+      createmenuitem(btnlabel(VBTN_START, TXT_SAVE), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      setmenuitem(MO_PADBUTTON, VBTN_START);
+      setmenuitem(MO_NOSEL);
 
       /* Bindings and pad assignment live on their own screen now. */
       createmenuitem(TXT_CONTROLS, 160, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -599,8 +603,9 @@ void videooptionsmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
     createmenuitem(TXT_APPLY, (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_A);
 
@@ -763,8 +768,9 @@ void experimentalmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     createmenuitem(config.frameinterpolation ? TXT_ON : TXT_OFF, 320, 32, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_FUNCTION, interpolationchange);
@@ -819,8 +825,9 @@ void controlsmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     /* Item order, and therefore every index below: Back 0, then per player the
        slot (players 2-4 only) followed by the four bind rows - so a player's
@@ -855,11 +862,11 @@ void controlsmenu(void)
     checksystemmessages();
 
     /* Snapshot which rows were already waiting for a button.  checkmenuitems()
-       arms the selected row on this very Start press, and the handler after the
-       frame would otherwise see the same press as the new binding: Start on
-       "Stick" would bind Start and close the row again, which looks exactly
-       like nothing happened.  One frame later the press edge is gone, and a
-       second, separate press binds normally - including Start. */
+       arms the selected row on this very confirm press, and the handler after
+       the frame would otherwise see the same press as the new binding: the
+       confirm button on "Stick" would bind itself and close the row again,
+       which looks exactly like nothing happened.  One frame later the press
+       edge is gone, and a second, separate press binds normally. */
     for (count = 0; count < numofmenuitems; count++)
       rowactive[count] = (unsigned char)menuitem[count].active;
 

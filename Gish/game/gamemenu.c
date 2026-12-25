@@ -66,17 +66,22 @@ void postgamemenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
     if (game.levelnum != 34)
     {
-      createmenuitem(TXT_NEXTLEVEL, (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(btnlabel(VBTN_CONFIRM, TXT_NEXTLEVEL), (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_N);
+      setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+      setmenuitem(MO_NOSEL);
     }
     else
     {
-      createmenuitem(TXT_ENDING, (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(btnlabel(VBTN_CONFIRM, TXT_ENDING), (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_HOTKEY, SCAN_N);
+      setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+      setmenuitem(MO_NOSEL);
     }
 
     checksystemmessages();
@@ -201,8 +206,9 @@ void pregamemenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     createmenuitem(TXT_START, (320 | TEXT_CENTER), 320, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_S);
@@ -471,19 +477,19 @@ void gameovermenu(void)
 
   joymenunum = 1;
 
-  while (!menuitem[0].active && !menuitem[1].active && !windowinfo.shutdown)
+  while (!menuitem[0].active && !windowinfo.shutdown)
   {
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
-    if (game.difficulty < 2)
-    {
-      createmenuitem(TXT_CONTINUE, (320 | TEXT_CENTER), 256, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_HOTKEY, SCAN_C);
-    }
+    /* Easy/Normal offers Continue (back into the game, lives permitting);
+       Hard only gets Exit.  Either way there is no Back item - the confirm
+       button is the only way out, plus tapping the item. */
+    createmenuitem(btnlabel(VBTN_CONFIRM, game.difficulty < 2 ? TXT_CONTINUE : TXT_EXIT),
+                   (320 | TEXT_CENTER), 256, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+    setmenuitem(MO_NOSEL);
 
     checksystemmessages();
     checkkeyboard();
@@ -509,10 +515,7 @@ void gameovermenu(void)
 #endif
   }
 
-  if (menuitem[0].active)
-    game.exit = GAMEEXIT_EXITGAME;
-  if (menuitem[1].active)
-    game.exit = GAMEEXIT_DIED;
+  game.exit = (game.difficulty < 2) ? GAMEEXIT_DIED : GAMEEXIT_EXITGAME;
 
   resetmenuitems();
 }
@@ -529,8 +532,9 @@ void endingmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem("Next", (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CONFIRM, "Next"), (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+    setmenuitem(MO_NOSEL);
 
     checksystemmessages();
     checkkeyboard();
@@ -633,8 +637,9 @@ void endingmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     checksystemmessages();
     checkkeyboard();

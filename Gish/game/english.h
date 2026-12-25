@@ -437,7 +437,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define TXT_HINT_LIST "\x8E Move   \x88\x89\x8A\x8B Page   \x8D Choose"
 /* Vita delete confirmation: pad answer shown under the question. */
 #define TXT_DELETE_VITA "Delete /s?"
-#define TXT_HINT_DELETE "\x8C Cancel   \x8D Confirm"
+#define TXT_HINT_DELETE "\x8CCancel   \x8DConfirm"
 #define TXT_DELETE_Y_N "Delete /s? (Y(A)//N)"
 #define TXT_COLLECTION_GAME "Collection Game"
 #define TXT_NEW_GAME "New Game"

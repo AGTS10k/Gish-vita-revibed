@@ -222,8 +222,9 @@ void replaymenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_EXIT, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_EXIT), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     count = 0;
     for (count2 = 0; count2 < 8; count2++)
@@ -245,15 +246,19 @@ void replaymenu(void)
         count++;
       }
 
-    createmenuitem(TXT_PAGE_UP, (304 | TEXT_END), 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_L1, TXT_PAGE_UP), (304 | TEXT_END), 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_PAGEUP);
     setmenuitem(MO_SET, &pagenum, pagenum - 24);
+    setmenuitem(MO_PADBUTTON, VBTN_L1);
+    setmenuitem(MO_NOSEL);
     if (pagenum < 24)
       setmenuitem(MO_HIGHLIGHT, 0);
 
-    createmenuitem(TXT_PAGE_DOWN, 320, 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_R1, TXT_PAGE_DOWN), 320, 416, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_PAGEDOWN);
     setmenuitem(MO_SET, &pagenum, pagenum + 24);
+    setmenuitem(MO_PADBUTTON, VBTN_R1);
+    setmenuitem(MO_NOSEL);
     if (pagenum + 24 >= numoffiles)
       setmenuitem(MO_HIGHLIGHT, 0);
 
@@ -263,14 +268,6 @@ void replaymenu(void)
     checkjoystick();
     checkmenuitems();
 
-    /* L1 and R1 page the list, same as in the Load Level screen. */
-    if (control[0].joysticknum != -1)
-    {
-      if (joystick[control[0].joysticknum].button[4] && !prevjoystick[control[0].joysticknum].button[4])
-        pagenum -= 24;
-      if (joystick[control[0].joysticknum].button[5] && !prevjoystick[control[0].joysticknum].button[5])
-        pagenum += 24;
-    }
     if (pagenum < 0)
       pagenum = 0;
     if (pagenum >= numoffiles)
@@ -290,8 +287,6 @@ void replaymenu(void)
     drawtext(TXT_REPLAY_MODE, (320 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmenuitems();
-
-    drawtext(TXT_HINT_LIST, (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
 

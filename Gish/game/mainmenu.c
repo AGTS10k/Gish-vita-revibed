@@ -705,8 +705,9 @@ void versusmenu(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
 
     count = 64;
     createmenuitem(TXT_SUMO, (144 | TEXT_CENTER), 304, 16, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -922,10 +923,13 @@ void storyscreen(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(TXT_BACK, 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_ESC);
-    createmenuitem(TXT_NEXT, (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
+    setmenuitem(MO_NOSEL);
+    createmenuitem(btnlabel(VBTN_CONFIRM, TXT_NEXT), (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_N);
+    setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+    setmenuitem(MO_NOSEL);
 
     checksystemmessages();
     checkkeyboard();
@@ -1015,6 +1019,7 @@ void introscreen(void)
     numofmenuitems = 0;
     createmenuitem(" ", 0, 0, 640, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_HOTKEY, SCAN_ESC);
+    setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
 
     checksystemmessages();
     checkkeyboard();
