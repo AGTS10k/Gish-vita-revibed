@@ -26,6 +26,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include <string.h>
 
+#ifdef __vita__
+#include <psp2/ctrl.h>
+#endif
+
 int numofjoysticks;
 SDL_Joystick *joy[16];
 
@@ -38,6 +42,79 @@ int joystickused;
 
 _joystick joystick[16];
 _prevjoystick prevjoystick[16];
+
+#ifdef __vita__
+/* Vita port (PS TV): SDL's Vita driver enumerates paired controllers only
+   once, in VITA_JoystickInit, and its Detect callback is a no-op, so a pad
+   paired after launch never appears. The Controls menu calls this to
+   re-enumerate when the paired-controller count changes. The handheld Vita
+   always reports one controller, so this never fires there. */
+void checkjoystickhotplug(void)
+{
+  static Uint32 lastcheck;
+  Uint32 now;
+  SceCtrlPortInfo info;
+  int count, expected;
+
+  if (!config.joystick || !SDL_WasInit(SDL_INIT_JOYSTICK))
+    return;
+
+  now = SDL_GetTicks();
+  if (lastcheck && now - lastcheck < 500)
+    return;
+  lastcheck = now;
+
+  if (sceCtrlGetControllerPortInfo(&info) < 0)
+    return;
+
+  expected = 1;
+  for (count = 2; count <= 4; count++)
+    if (info.port[count] != SCE_CTRL_TYPE_UNPAIRED)
+      expected++;
+  if (expected == numofjoysticks)
+    return;
+
+  /* Re-enumerate: quitting the joystick subsystem closes every open pad,
+     so joy[] is rebuilt below. Mirrors the one-time enumeration in main.c. */
+  SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
+  SDL_InitSubSystem(SDL_INIT_JOYSTICK);
+  SDL_JoystickEventState(SDL_IGNORE);
+
+  memset(joy, 0, sizeof(joy));
+  memset(joystick, 0, sizeof(joystick));
+  numofjoysticks = SDL_NumJoysticks();
+  for (count = 0; count < numofjoysticks && count < 16; count++)
+  {
+    const char *temp;
+
+    joy[count] = SDL_JoystickOpen(count);
+    if (!joy[count])
+      continue;
+    temp = SDL_JoystickName(joy[count]);
+    if (temp)
+      strcpy(joystick[count].name, temp);
+    joystick[count].numofbuttons = SDL_JoystickNumButtons(joy[count]);
+    joystick[count].numofhats    = SDL_JoystickNumHats(joy[count]);
+  }
+
+  /* Baseline prevjoystick on the freshly opened pads, so a button held
+     while connecting does not read as a fresh press this frame. */
+  SDL_JoystickUpdate();
+  for (count = 0; count < 16; count++)
+  {
+    if (count < numofjoysticks)
+      memcpy(&prevjoystick[count], &joystick[count], sizeof(joystick[0]));
+    else
+    {
+      joy[count] = NULL;
+      memset(&joystick[count], 0, sizeof(joystick[0]));
+      memset(&prevjoystick[count], 0, sizeof(joystick[0]));
+    }
+  }
+}
+#else
+void checkjoystickhotplug(void) {}
+#endif
 
 void checkjoystick(void)
 {

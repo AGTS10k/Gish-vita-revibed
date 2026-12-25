@@ -879,6 +879,8 @@ void controlsmenu(void)
 
     checkkeyboard();
     checkmouse();
+    /* PS TV: pick up pads paired after launch (Vita only, throttled). */
+    checkjoystickhotplug();
     checkjoystick();
     checkmenuitems();
 

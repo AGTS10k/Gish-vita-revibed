@@ -113,6 +113,7 @@ target_link_libraries(${TARGET_NAME}
     m
     SceAudio_stub
     SceAudioIn_stub
+    SceCtrl_stub
     SceIme_stub
     SceAppUtil_stub
     liblibGLESv1_CM_stub_weak.a liblibgpu_es4_ext_stub_weak.a liblibIMGEGL_stub_weak.a
