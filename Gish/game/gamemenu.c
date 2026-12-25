@@ -187,6 +187,7 @@ void pregamemenu(void)
   int simtimer;
   int simcount;
   int startdelay;
+  int loading;
 
   savescores();
   saveplayers();
@@ -194,6 +195,7 @@ void pregamemenu(void)
   game.exit = GAMEEXIT_NONE;
 
   startdelay = 0;
+  loading    = 0;
   simtimer   = SDL_GetTicks();
 
   resetmenuitems();
@@ -210,10 +212,14 @@ void pregamemenu(void)
     setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
     setmenuitem(MO_NOSEL);
 
-    createmenuitem(btnlabel(VBTN_CONFIRM, TXT_START), (320 | TEXT_CENTER), 320, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(MO_HOTKEY, SCAN_S);
-    setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
-    setmenuitem(MO_NOSEL);
+    createmenuitem(loading ? TXT_LOADING : btnlabel(VBTN_CONFIRM, TXT_START), (320 | TEXT_CENTER), 320, 16, 1.0f,
+                   1.0f, 1.0f, 1.0f);
+    if (!loading)
+    {
+      setmenuitem(MO_HOTKEY, SCAN_S);
+      setmenuitem(MO_PADBUTTON, VBTN_CONFIRM);
+      setmenuitem(MO_NOSEL);
+    }
 
     checksystemmessages();
     checkkeyboard();
@@ -282,8 +288,16 @@ void pregamemenu(void)
     SDL_GL_SwapWindow(globalwindow);
 #endif
 
-    if (menuitem[1].active) // || startdelay>=150)
+    if (menuitem[1].active && !loading)
     {
+      /* One swapped frame with "Loading..." in place of Start, so the press
+         visibly registers before the level load takes over the screen. */
+      loading = 1;
+    }
+    else if (loading)
+    {
+      loading = 0;
+
       loadstorylevel(game.levelnum);
       savescores();
       saveplayers();
