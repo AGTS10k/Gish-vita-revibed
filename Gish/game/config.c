@@ -197,7 +197,7 @@ void loadconfig(void)
   option.sound       = 1;
   option.music       = 1;
   option.soundvolume = 1.0f;
-  option.musicvolume = 1.0f;
+  option.musicvolume = 0.5f;
 
   control[0].key[KEYALIAS_LEFT]  = SCAN_LEFT;
   control[0].key[KEYALIAS_RIGHT] = SCAN_RIGHT;
