@@ -862,36 +862,42 @@ char *joylabel(int button)
    (Japanese consoles confirm with Circle).  Everything menu-facing goes
    through menubtnresolve()/btnlabel() with VBTN_CONFIRM/VBTN_CANCEL, so
    call sites never branch on region. */
-static int menuconfirmbtn = -1;
-static int menucancelbtn  = -1;
+static int menuconfirmbtn     = VBTN_CROSS;
+static int menucancelbtn      = VBTN_CIRCLE;
+static int menubtninitialized = 0;
 
 static void menuinitbuttons(void)
 {
-  if (menuconfirmbtn != -1)
+  if (menubtninitialized)
     return;
 
 #ifdef __vita__
   {
-    int assign = SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS;
-    int value  = assign;
+    SceAppUtilInitParam initparam;
+    SceAppUtilBootParam bootparam;
+    int                 assign = SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS;
+    int                 value  = SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS;
+    int                 ret;
 
-    if (sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_ENTER_BUTTON, &value) == 0)
+    /* AppUtil must be initialised before SystemParamGetInt works; SDL only
+       does it lazily on sysurl/syslocale paths, so do it here once. */
+    memset(&initparam, 0, sizeof(initparam));
+    memset(&bootparam, 0, sizeof(bootparam));
+    sceAppUtilInit(&initparam, &bootparam);
+
+    ret = sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_ENTER_BUTTON, &value);
+    if (ret == 0)
       assign = value;
+
     if (assign == SCE_SYSTEM_PARAM_ENTER_BUTTON_CIRCLE)
     {
       menuconfirmbtn = VBTN_CIRCLE;
       menucancelbtn  = VBTN_CROSS;
     }
-    else
-    {
-      menuconfirmbtn = VBTN_CROSS;
-      menucancelbtn  = VBTN_CIRCLE;
-    }
   }
-#else
-  menuconfirmbtn = VBTN_CROSS;
-  menucancelbtn  = VBTN_CIRCLE;
 #endif
+
+  menubtninitialized = 1;
 }
 
 int menubtnresolve(int btn)
