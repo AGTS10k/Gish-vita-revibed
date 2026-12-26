@@ -442,13 +442,6 @@ void drawmenuitems(void)
                        (float)(menuitem[count].g * (menuitem[count].highlight + 1)) * 0.25f,
                        (float)(menuitem[count].b * (menuitem[count].highlight + 1)) * 0.25f, 0.5f);
 
-#ifdef __vita__
-          /* Name entry marks the caret cell with the two arrows instead; the
-             underscore would land on top of the selected glyph. */
-          if (menuitem[count].inputtype == 3)
-            ;
-          else
-#endif
           if (!menuinputinsert)
             drawtext("_", menuitem[count].x + xoffset + menuinputcursorpos * menuitem[count].textsize,
                      menuitem[count].y + yoffset, menuitem[count].textsize,
@@ -461,39 +454,6 @@ void drawmenuitems(void)
                      (float)(menuitem[count].r * (menuitem[count].highlight + 1)) * 0.25f,
                      (float)(menuitem[count].g * (menuitem[count].highlight + 1)) * 0.25f,
                      (float)(menuitem[count].b * (menuitem[count].highlight + 1)) * 0.25f, 0.5f);
-#ifdef __vita__
-          /* Name entry: the glyph under the caret is the one Up and Down cycle,
-             so draw it at full brightness and put the two d-pad arrows right
-             above and below it. */
-          if (menuitem[count].inputtype == 3)
-          {
-            int fontnum;
-
-            drawtext(menuinput, menuitem[count].x + xoffset, menuitem[count].y + yoffset, menuitem[count].textsize,
-                     menuitem[count].r, menuitem[count].g, menuitem[count].b, 1.0f);
-
-            if (menuinputcursorpos < (int)strlen(menuinput))
-              drawtext("/c", menuitem[count].x + xoffset + menuinputcursorpos * menuitem[count].textsize,
-                       menuitem[count].y + yoffset, menuitem[count].textsize, menuitem[count].r, menuitem[count].g,
-                       menuitem[count].b, 1.0f, menuinput[menuinputcursorpos]);
-
-            /* The selected row makes drawmenuitems() switch to font01, which
-               also has something at 0x82/0x83 - but the d-pad arrows only
-               exist in the port's own font00 atlas, so draw just these two
-               from texture 1000. */
-            fontnum = font.texturenum;
-            font.texturenum = 0;
-
-            drawtext("\x83", menuitem[count].x + xoffset + menuinputcursorpos * menuitem[count].textsize,
-                     menuitem[count].y + yoffset - menuitem[count].textsize, menuitem[count].textsize,
-                     menuitem[count].r, menuitem[count].g, menuitem[count].b, 0.8f);
-            drawtext("\x82", menuitem[count].x + xoffset + menuinputcursorpos * menuitem[count].textsize,
-                     menuitem[count].y + yoffset + menuitem[count].textsize, menuitem[count].textsize,
-                     menuitem[count].r, menuitem[count].g, menuitem[count].b, 0.8f);
-
-            font.texturenum = fontnum;
-          }
-#endif
         }
       }
     }
