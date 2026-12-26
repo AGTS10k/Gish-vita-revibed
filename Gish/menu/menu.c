@@ -323,7 +323,7 @@ void drawmenuitems(void)
 {
   int count, count2;
   int xoffset, yoffset;
-  char hotletter;
+  unsigned char hotletter;
   float vec[3];
   float itembright;
   int   padbound;
@@ -341,9 +341,9 @@ void drawmenuitems(void)
        MO_HOTKEYLETTER. */
     hotletter = 0;
     if (menuitem[count].hotkeyletter != 0)
-      hotletter = (char)toupper(menuitem[count].hotkeyletter);
+      hotletter = (unsigned char)toupper((unsigned char)menuitem[count].hotkeyletter);
     else if (keyboardlabel[menuitem[count].hotkey][0] != 0 && keyboardlabel[menuitem[count].hotkey][1] == 0)
-      hotletter = keyboardlabel[menuitem[count].hotkey][0];
+      hotletter = (unsigned char)keyboardlabel[menuitem[count].hotkey][0];
 
     /* Items bound straight to a pad button (Back on Circle, Save on Start,
        page keys on L/R...) are always-live actions, not a selection, so

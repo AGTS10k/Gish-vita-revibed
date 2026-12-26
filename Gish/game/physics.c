@@ -737,80 +737,76 @@ void objectcollisionobject(int objectnum)
               }
           }
 
-}
-
-void playerselfcollision(void)
-{
-  int objectcount, count, particlenum, part1, part2;
-  float vec[3], normal[3], intersectpoint[3], force[2], scale;
-
+  /* Match PC v1.6 / master: in Versus modes (GAMETYPE_2FOOTBALL..4SUMO),
+     player self-collision runs at the end of every objectcollisionobject()
+     call (contributing numofobjects contacts per step). Keeping it here
+     preserves exact Versus squish stiffness and has zero cost in singleplayer. */
   if (level.gametype >= GAMETYPE_2FOOTBALL)
-    for (objectcount = 0; objectcount < numofobjects; objectcount++)
-      if (object[objectcount].type == 1)
+  {
+    int pobjectcount, pcount, pparticlenum, ppart1, ppart2;
+    float pvec[3], pnormal[3], pintersectpoint[3], pforce[2], pscale;
+
+    for (pobjectcount = 0; pobjectcount < numofobjects; pobjectcount++)
+      if (object[pobjectcount].type == 1)
       {
-        for (count = 0; count < object[objectcount].numofparticles; count++)
+        for (pcount = 0; pcount < object[pobjectcount].numofparticles; pcount++)
         {
-          particlenum = object[objectcount].particle[count];
-          part1       = object[objectcount].particle[((count + 4) & 15)];
-          part2       = object[objectcount].particle[((count - 4) & 15)];
+          pparticlenum = object[pobjectcount].particle[pcount];
+          ppart1       = object[pobjectcount].particle[((pcount + 4) & 15)];
+          ppart2       = object[pobjectcount].particle[((pcount - 4) & 15)];
 
-          // for (count2=-6;count2<6;count2++)
+          pnormal[0] = particle[ppart2].position[1] - particle[ppart1].position[1];
+          pnormal[1] = particle[ppart1].position[0] - particle[ppart2].position[0];
+          pnormal[2] = 0.0f;
+          normalizevector(pnormal, pnormal);
+          scaleaddvectors(pvec, particle[pparticlenum].position, pnormal, 1.0f);
+          if (lineintersectline2(pintersectpoint, pnormal, &pscale, pvec, particle[pparticlenum].position,
+                                 particle[ppart1].position, particle[ppart2].position))
           {
-            // part1=object[objectcount].particle[((count+8+count2)&15)];
-            // part2=object[objectcount].particle[((count+8+count2+1)&15)];
-
-            normal[0] = particle[part2].position[1] - particle[part1].position[1];
-            normal[1] = particle[part1].position[0] - particle[part2].position[0];
-            normal[2] = 0.0f;
-            normalizevector(normal, normal);
-            scaleaddvectors(vec, particle[particlenum].position, normal, 1.0f);
-            if (lineintersectline2(intersectpoint, normal, &scale, vec, particle[particlenum].position,
-                                   particle[part1].position, particle[part2].position))
+            subtractvectors(pvec, particle[ppart2].position, particle[ppart1].position);
+            pscale = vectorlength(pvec);
+            if (pscale > 0.00000001f)
             {
-              subtractvectors(vec, particle[part2].position, particle[part1].position);
-              scale = vectorlength(vec);
-              if (scale > 0.00000001f)
-              {
-                subtractvectors(vec, particle[part1].position, intersectpoint);
-                force[0] = vectorlength(vec) / scale;
-                subtractvectors(vec, particle[part2].position, intersectpoint);
-                force[1] = vectorlength(vec) / scale;
-              }
-              else
-              {
-                force[0] = 0.5f;
-                force[1] = 0.5f;
-              }
-              if (force[0] > 1.0f)
-                force[0] = 1.0f;
-              if (force[1] > 1.0f)
-                force[1] = 1.0f;
-
-              if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
-                return;
-              physicstemp.bond[physicstemp.numofbonds].part1 = part1;
-              physicstemp.bond[physicstemp.numofbonds].part2 = part2;
-              physicstemp.bond[physicstemp.numofbonds].part3 = particlenum;
-              physicstemp.bond[physicstemp.numofbonds].type  = 4;
-              subtractvectors(vec, particle[particlenum].position, intersectpoint);
-              physicstemp.bond[physicstemp.numofbonds].length = vectorlength(vec);
-
-              copyvector(physicstemp.bond[physicstemp.numofbonds].normal, normal);
-              physicstemp.bond[physicstemp.numofbonds].cycles       = 0;
-              physicstemp.bond[physicstemp.numofbonds].elasticity   = 0.5f;
-              physicstemp.bond[physicstemp.numofbonds].friction     = 1.0f;
-              physicstemp.bond[physicstemp.numofbonds].objectnum[0] = -1;
-              physicstemp.bond[physicstemp.numofbonds].objectnum[1] = -1;
-              physicstemp.bond[physicstemp.numofbonds].force[0]     = force[1];
-              physicstemp.bond[physicstemp.numofbonds].force[1]     = force[0];
-              physicstemp.bond[physicstemp.numofbonds].blocknum     = 0;
-              physicstemp.bond[physicstemp.numofbonds].blockx       = 0;
-              physicstemp.bond[physicstemp.numofbonds].blocky       = 0;
-              physicstemp.numofbonds++;
+              subtractvectors(pvec, particle[ppart1].position, pintersectpoint);
+              pforce[0] = vectorlength(pvec) / pscale;
+              subtractvectors(pvec, particle[ppart2].position, pintersectpoint);
+              pforce[1] = vectorlength(pvec) / pscale;
             }
+            else
+            {
+              pforce[0] = 0.5f;
+              pforce[1] = 0.5f;
+            }
+            if (pforce[0] > 1.0f)
+              pforce[0] = 1.0f;
+            if (pforce[1] > 1.0f)
+              pforce[1] = 1.0f;
+
+            if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+              return;
+            physicstemp.bond[physicstemp.numofbonds].part1 = ppart1;
+            physicstemp.bond[physicstemp.numofbonds].part2 = ppart2;
+            physicstemp.bond[physicstemp.numofbonds].part3 = pparticlenum;
+            physicstemp.bond[physicstemp.numofbonds].type  = 4;
+            subtractvectors(pvec, particle[pparticlenum].position, pintersectpoint);
+            physicstemp.bond[physicstemp.numofbonds].length = vectorlength(pvec);
+
+            copyvector(physicstemp.bond[physicstemp.numofbonds].normal, pnormal);
+            physicstemp.bond[physicstemp.numofbonds].cycles       = 0;
+            physicstemp.bond[physicstemp.numofbonds].elasticity   = 0.5f;
+            physicstemp.bond[physicstemp.numofbonds].friction     = 1.0f;
+            physicstemp.bond[physicstemp.numofbonds].objectnum[0] = -1;
+            physicstemp.bond[physicstemp.numofbonds].objectnum[1] = -1;
+            physicstemp.bond[physicstemp.numofbonds].force[0]     = pforce[1];
+            physicstemp.bond[physicstemp.numofbonds].force[1]     = pforce[0];
+            physicstemp.bond[physicstemp.numofbonds].blocknum     = 0;
+            physicstemp.bond[physicstemp.numofbonds].blockx       = 0;
+            physicstemp.bond[physicstemp.numofbonds].blocky       = 0;
+            physicstemp.numofbonds++;
           }
         }
       }
+  }
 }
 
 /* Every sweep reads the same position and snapshots XY velocity. Z is

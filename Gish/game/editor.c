@@ -192,6 +192,7 @@ void editlevel(void)
 
     setuptextdisplay();
 
+    ensuretiletexture(editor.blocknum);
     glBindTexture(GL_TEXTURE_2D, texture[editor.blocknum].glname);
 
 #if defined(GLES)

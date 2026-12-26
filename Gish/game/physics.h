@@ -26,7 +26,6 @@ void particlecollision(int particlenum);
 void objectcollision(int objectnum);
 void buildcollisiongrid(void);
 void objectcollisionobject(int objectnum);
-void playerselfcollision(void);
 void bondsimulation2(void);
 int intersectedge(float *intersectpoint, float *normal, float *scale, float *startpoint, float *endpoint,
                   float *vertex1, float *vertex2, float *unit);

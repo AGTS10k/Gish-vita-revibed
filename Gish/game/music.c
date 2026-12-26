@@ -69,6 +69,11 @@ static int openmusic(int song, float volume)
   if (!file->data || ov_open_callbacks(file, &oggstream[0], NULL, 0, callbacks) < 0)
     return 0;
   vorbisinfo = ov_info(&oggstream[0], -1);
+  if (!vorbisinfo)
+  {
+    ov_clear(&oggstream[0]);
+    return 0;
+  }
   oggformat = vorbisinfo->channels == 1 ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
   while (queued < OGGINITBUFFERS && streamogg(oggbuffer[queued]))
     queued++;
@@ -126,16 +131,16 @@ static void *musicworker(void *unused)
       {
         closemusic();
         playing = 0;
+        /* Only signal EOF completion when an active track finishes playing,
+           not when openmusic() failed (e.g. missing .ogg), avoiding a 60 Hz
+           retry spin-loop in checkmusic(). */
+        pthread_mutex_lock(&lock);
+        if (generation == current)
+          finished = 1;
+        pthread_mutex_unlock(&lock);
       }
     }
 
-    if (!playing && song >= 0)
-    {
-      pthread_mutex_lock(&lock);
-      if (generation == current)
-        finished = 1;
-      pthread_mutex_unlock(&lock);
-    }
     if (playing)
       SDL_Delay(10);
   }
