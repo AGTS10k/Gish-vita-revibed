@@ -42,7 +42,14 @@ void setuprenderobjects(void)
   float vec[3], vec2[3];
   // float intersectpoint[3];
   float normal[3];
-  float angle;
+  /* Half-radius offsets in pi/8 increments. The 8-point fan uses
+     every other entry and applies its existing corner scale. */
+  static const float circle[16][2] = {
+    {0.5f, 0}, {0.46193977f, 0.19134172f}, {0.35355339f, 0.35355339f}, {0.19134172f, 0.46193977f},
+    {0, 0.5f}, {-0.19134172f, 0.46193977f}, {-0.35355339f, 0.35355339f}, {-0.46193977f, 0.19134172f},
+    {-0.5f, 0}, {-0.46193977f, -0.19134172f}, {-0.35355339f, -0.35355339f}, {-0.19134172f, -0.46193977f},
+    {0, -0.5f}, {0.19134172f, -0.46193977f}, {0.35355339f, -0.35355339f}, {0.46193977f, -0.19134172f}
+  };
   float scale;
   float w;
 
@@ -506,9 +513,8 @@ void setuprenderobjects(void)
             {
               copyvector(objectrender[numofobjectrenders].vertex[count2],
                          particle[object[count].particle[count2]].position);
-              angle                                                = (float)count2 * pi / 8.0f;
-              objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + cos(angle) * 0.5f;
-              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + sin(angle) * 0.5f;
+              objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + circle[count2][0];
+              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + circle[count2][1];
             }
             count2 = 16;
             copyvector(objectrender[numofobjectrenders].vertex[count2], object[count].position);
@@ -686,12 +692,11 @@ void setuprenderobjects(void)
               subtractvectors(vec, particle[object[count].particle[count2]].position, object[count].position);
               scaleaddvectors(objectrender[numofobjectrenders].vertex[count2], object[count].position, vec, scale);
 
-              angle = (float)count2 * pi / 4.0f;
               if (object[count].direction == 0)
-                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + cos(angle) * 0.5f * scale;
+                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + circle[count2 * 2][0] * scale;
               else
-                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f - cos(angle) * 0.5f * scale;
-              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + sin(angle) * 0.5f * scale;
+                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f - circle[count2 * 2][0] * scale;
+              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + circle[count2 * 2][1] * scale;
             }
             count2 = 8;
             copyvector(objectrender[numofobjectrenders].vertex[count2], object[count].position);

@@ -68,7 +68,7 @@ typedef struct
   unsigned char backgrid[256][256];
   unsigned char grid[256][256];
   unsigned char foregrid[256][256];
-  int gridflags[256][256];
+  unsigned long long gridflags[256][256];
   int gridmod[256][256];
   float gridforce[256][256];
   float startposition[3];

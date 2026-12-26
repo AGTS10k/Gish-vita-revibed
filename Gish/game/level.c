@@ -107,7 +107,8 @@ int lineintersectlevel(float *intersectpoint, float *normal, float *scale, float
           vec2[0] = (float)count2 + block[blocknum].line[count3][2];
           vec2[1] = (float)count + block[blocknum].line[count3][3];
           vec2[2] = 0.0f;
-          if (lineintersectline2(intersectpointtemp, normaltemp, &scaletemp, startpoint, endpoint, vec, vec2))
+          if (intersectedge(intersectpointtemp, normaltemp, &scaletemp, startpoint, endpoint, vec, vec2,
+                            block[blocknum].normal[count3]))
             if (scaletemp < *scale)
             {
               collision.blocknum = blocknum;
@@ -940,10 +941,7 @@ void getlevellines(int objectnum)
           vec[0] += (block[blocknum].line[count3][3] - block[blocknum].line[count3][1]) * 0.5f;
           vec[1] -= (block[blocknum].line[count3][2] - block[blocknum].line[count3][0]) * 0.5f;
 
-          normal[0] = -(block[blocknum].line[count3][3] - block[blocknum].line[count3][1]);
-          normal[1] = (block[blocknum].line[count3][2] - block[blocknum].line[count3][0]);
-          normal[2] = 0.0f;
-          normalizevector(normal, normal);
+          copyvector(normal, block[blocknum].normal[count3]);
 
           /* Each edge contributes two half-lines. */
           if (numoflevellines + 2 > (int)(sizeof(levelline) / sizeof(levelline[0])))
@@ -982,6 +980,19 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
   int count, count2, count3, count4;
   int blocknum, blocknum2;
 
+  /* Partial calls only update shared-edge masks after a tile changes.
+     The geometry belongs to the tileset and is constant for the level. */
+  if (xstart <= 1 && ystart <= 1 && xend >= 254 && yend >= 254)
+    for (int b = 0; b < 256; b++)
+      for (int edge = 0; edge < block[b].numoflines; edge++)
+      {
+        float *line = block[b].line[edge], *n = block[b].normal[edge];
+        n[0] = line[1] - line[3];
+        n[1] = line[2] - line[0];
+        n[2] = 0.0f;
+        normalizevector(n, n);
+      }
+
   if (xstart < 1)
     xstart = 1;
   if (ystart < 1)
@@ -1010,7 +1021,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][3] == 1.0f)
                     if (block[blocknum].line[count3][0] <= block[blocknum2].line[count4][2])
                       if (block[blocknum].line[count3][2] >= block[blocknum2].line[count4][0])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
         if (level.gridmod[count + 1][count2] == 0)
         {
@@ -1022,7 +1033,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][3] == 0.0f)
                     if (block[blocknum].line[count3][0] >= block[blocknum2].line[count4][2])
                       if (block[blocknum].line[count3][2] <= block[blocknum2].line[count4][0])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
         if (level.gridmod[count][count2 - 1] == 0)
         {
@@ -1034,7 +1045,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][2] == 1.0f)
                     if (block[blocknum].line[count3][1] >= block[blocknum2].line[count4][3])
                       if (block[blocknum].line[count3][3] <= block[blocknum2].line[count4][1])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
         if (level.gridmod[count][count2 + 1] == 0)
         {
@@ -1046,7 +1057,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][2] == 0.0f)
                     if (block[blocknum].line[count3][1] <= block[blocknum2].line[count4][3])
                       if (block[blocknum].line[count3][3] >= block[blocknum2].line[count4][1])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
 
         /*
@@ -1085,7 +1096,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
         */
       }
       if (level.gridmod[count][count2] != 0)
-        level.gridflags[count][count2] = 0xFFFFFFFF;
+        level.gridflags[count][count2] = ~0ULL;
     }
 }
 
@@ -1170,8 +1181,6 @@ int lineintersectline3(float *intersectpoint, float *normal, float *scale, float
   if (dot1 < 0.0f)
     return (0);
 
-  normalizevector(normal, normal);
-
   vec[0] = vertex1[0] - startpoint[0];
   vec[1] = vertex1[1] - startpoint[1];
   vec[2] = 0.0f;
@@ -1179,7 +1188,10 @@ int lineintersectline3(float *intersectpoint, float *normal, float *scale, float
   vec[0] = endpoint[0] - startpoint[0];
   vec[1] = endpoint[1] - startpoint[1];
   vec[2] = 0.0f;
-  *scale /= dotproduct(vec, normal);
+  float denominator = dotproduct(vec, normal);
+  if (denominator == 0.0f)
+    return 0;
+  *scale /= denominator;
 
   scaleaddvectors(intersectpoint, startpoint, vec, *scale);
 
@@ -1227,6 +1239,7 @@ int lineintersectline3(float *intersectpoint, float *normal, float *scale, float
   if (dotproduct(vec, vec2) < 0.0f)
     return (0);
 
+  normalizevector(normal, normal);
   return (1);
 }
 
@@ -1274,13 +1287,9 @@ int pointintersectlevel(float *intersectpoint, float *normal, float *scale, floa
           vec2[1] = (float)count + block[blocknum].line[count3][3];
           vec2[2] = 0.0f;
 
-          normaltemp[0] = vec[1] - vec2[1];
-          normaltemp[1] = vec2[0] - vec[0];
-          normaltemp[2] = 0.0f;
-          normalizevector(normaltemp, normaltemp);
-
-          scaleaddvectors(vec3, point, normaltemp, 0.25f);
-          if (lineintersectline2(intersectpointtemp, normaltemp, &scaletemp, vec3, point, vec, vec2))
+          float *unit = block[blocknum].normal[count3];
+          scaleaddvectors(vec3, point, unit, 0.25f);
+          if (intersectedge(intersectpointtemp, normaltemp, &scaletemp, vec3, point, vec, vec2, unit))
             if (scaletemp > *scale)
             {
               collision.blocknum = blocknum;

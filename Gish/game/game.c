@@ -1958,6 +1958,7 @@ void simulation(void)
   }
   PERF_SIM(PERFSIM_OBJWORLD);
 
+  buildcollisiongrid();
   for (count = 0; count < numofobjects; count++)
   {
     objectcollisionobject(count);
