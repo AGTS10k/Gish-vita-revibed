@@ -44,6 +44,7 @@ typedef struct
 } _oggmemoryfile;
 
 extern _oggmemoryfile oggmemoryfile[16];
-extern ov_callbacks vorbiscallbacks;
+void shutdownmusic(void);
+void setmusicgain(float volume);
 
 #endif /* GISH_GAME_MUSIC_H */

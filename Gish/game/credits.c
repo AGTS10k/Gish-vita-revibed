@@ -124,7 +124,6 @@ void creditsmenu(void)
           secretsequence = 0;
       }
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);

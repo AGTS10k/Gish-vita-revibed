@@ -95,7 +95,6 @@ void custommenu(void)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -233,7 +232,6 @@ void loadlevelmenu(void)
        (the caller no longer stops it), so checkmusic() only acts if the track
        ran out - in which case the theme starts over instead of the screen
        going silent. */
-    updateogg();
     checkmusic();
     game.songnum = 8;
 
@@ -354,7 +352,6 @@ void playcampaignmenu(void)
 
     /* Same as the Load Level list: the theme is already playing, so this only
        restarts it if it ran out. */
-    updateogg();
     checkmusic();
     game.songnum = 8;
 
@@ -431,7 +428,6 @@ void campaignmenu(void)
 
     /* Entered from the campaign list, which keeps the menu theme running, so
        this only restarts the theme if it ran out. */
-    updateogg();
     checkmusic();
     game.songnum = 8;
 

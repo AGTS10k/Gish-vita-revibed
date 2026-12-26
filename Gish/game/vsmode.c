@@ -106,7 +106,6 @@ void versusmodemenu(int versusnum)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);

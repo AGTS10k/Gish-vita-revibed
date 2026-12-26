@@ -206,8 +206,6 @@ void mappackpregamemenu(void)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
-
     setuptextdisplay();
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);

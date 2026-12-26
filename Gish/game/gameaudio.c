@@ -24,6 +24,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "../audio/audio.h"
 #include "../config.h"
 #include "../game/game.h"
+#include "../game/music.h"
 #include "../game/gameobject.h"
 #include "../game/options.h"
 #include "../math/vector.h"
@@ -63,16 +64,12 @@ void soundsimulation(float position[3], float orientation[3][3])
     else
       scale = 0.3f;
 
-    alSourcef(oggsource, AL_GAIN, scale * option.musicvolume);
+    setmusicgain(scale * option.musicvolume);
   }
-  else
-    alSourceStop(oggsource);
 
   count = 0;
   while (count < numofsounds)
   {
-    updateogg();
-
     alGetSourcei(sound[count].alname, AL_SOURCE_STATE, &state);
     while (count < numofsounds && sound[count].delay == 0 && state != AL_PLAYING && !sound[count].looping)
     {
@@ -163,8 +160,6 @@ void playsound(int buffernum, float position[3], float velocity[3], float volume
   alSourcef(sound[numofsounds].alname, AL_GAIN, volume);
 
   alSourcePlay(sound[numofsounds].alname);
-
-  updateogg();
 
   sound[numofsounds].objectnum               = objectnum;
   if (objectnum != -1)

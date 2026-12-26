@@ -28,7 +28,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "../audio/audio.h"
 #include "../game/config.h"
-#include "../game/game.h"
+#include "../game/music.h"
 #include "../game/gameaudio.h"
 #include "../game/options.h"
 #include "../sdl/endian.h"
@@ -172,43 +172,23 @@ void setupaudio(void)
 
 int updateogg(void)
 {
-  int processed;
-  ALuint buffernum;
-  int active;
-
-  if (!soundenabled)
-    return (1);
-  if (!option.music)
-    return (1);
-
-  active = 1;
-
+  ALint processed = 0, queued = 0, state = 0;
   alGetSourcei(oggsource, AL_BUFFERS_PROCESSED, &processed);
-
-  /* Decode at most one buffer per call, so a refill costs a small slice of a
-     frame instead of ~12 ms inside whichever routine happened to call us. */
-  if (processed > 0)
+  while (processed-- > 0)
   {
-    alSourceUnqueueBuffers(oggsource, 1, &buffernum);
-
-    active = streamogg(buffernum);
-
-    if (active)
-      alSourceQueueBuffers(oggsource, 1, &buffernum);
+    ALuint buffer;
+    alSourceUnqueueBuffers(oggsource, 1, &buffer);
+    if (streamogg(buffer))
+      alSourceQueueBuffers(oggsource, 1, &buffer);
   }
-  if (!active)
-  {
-    game.songnum = -1;
-    /*
-    if (level.gametype<10)
-      {
-      game.songnum++;
-      if (game.songnum>3)
-        game.songnum=0;
-      }
-    */
-  }
-  return (active);
+  /* Drain the last partial queue at EOF. Restart only on underrun. */
+  alGetSourcei(oggsource, AL_BUFFERS_QUEUED, &queued);
+  if (!queued)
+    return 0;
+  alGetSourcei(oggsource, AL_SOURCE_STATE, &state);
+  if (state == AL_STOPPED)
+    alSourcePlay(oggsource);
+  return 1;
 }
 
 int streamogg(int buffernum)
@@ -252,13 +232,19 @@ int streamogg(int buffernum)
 
 void shutdownaudio(void)
 {
-  alcontext = alcGetCurrentContext();
-  aldevice  = alcGetContextsDevice(alcontext);
-  alcMakeContextCurrent(NULL);
-  alcDestroyContext(alcontext);
-  alcCloseDevice(aldevice);
-
-  // ov_clear(&oggstream[0]);
+  shutdownmusic();
+  if (alcontext)
+  {
+    alcMakeContextCurrent(NULL);
+    alcDestroyContext(alcontext);
+    alcontext = NULL;
+  }
+  if (aldevice)
+  {
+    alcCloseDevice(aldevice);
+    aldevice = NULL;
+  }
+  soundenabled = 0;
 }
 
 void loadwav(int buffernum, char *filename)
