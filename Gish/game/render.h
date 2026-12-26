@@ -59,7 +59,6 @@ extern int                perf_lvlb_tiles[10];
 extern int                perf_lvlb_draws[10];
 extern int                perf_lvlb_binds[10];
 extern int                perf_lvlb_mode;  /* 0 normal, 1 one texture, 2 one bind */
-extern int                perf_lvlb_bound; /* set by render.c, reset per pass   */
 /* object-pass counters, see renderobjects() in render.c */
 extern int perf_obj_binds;
 extern int perf_obj_switches;

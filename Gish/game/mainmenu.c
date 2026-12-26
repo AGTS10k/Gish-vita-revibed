@@ -984,6 +984,8 @@ void storyscreen(void)
   }
 
   freestoryslidecache();
+  for (int tile = 0; tile < 12; tile++)
+    unloadtexture(STORYTEXBASE + tile);
 
   resetmenuitems();
 }

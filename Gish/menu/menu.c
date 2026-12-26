@@ -305,11 +305,25 @@ void checkmenuitems(void)
         menuinputkeyboard = 1;
 }
 
+static void drawmenubar(int length, int x, int y, int size, float r, float g, float b)
+{
+  char bar[257];
+  while (length > 0)
+  {
+    int n = length > 256 ? 256 : length;
+    memset(bar, 127, n);
+    bar[n] = 0;
+    drawtext("/s", x, y, size, r, g, b, 1.0f, bar);
+    length -= n;
+    x += n * size;
+  }
+}
+
 void drawmenuitems(void)
 {
   int count, count2;
   int xoffset, yoffset;
-  char labelascii, hotletter;
+  char hotletter;
   float vec[3];
   float itembright;
   int   padbound;
@@ -351,46 +365,36 @@ void drawmenuitems(void)
         font.texturenum = 1;
 
       if (menuitem[count].background == 1)
-        for (count2 = 0; count2 < menuitem[count].sizex; count2++)
-          drawtext("", menuitem[count].x + count2 * menuitem[count].textsize, menuitem[count].y,
-                   menuitem[count].textsize, 0.125f, 0.125f, 0.125f, 1.0f);
+        drawmenubar(menuitem[count].sizex, menuitem[count].x, menuitem[count].y,
+                    menuitem[count].textsize, 0.125f, 0.125f, 0.125f);
 
-      count2     = 0;
-      labelascii = 0;
-      if (menuitem[count].highlight != 0)
+      /* Pass literal substrings through /s, including slash characters and
+         encoded pad glyphs. Only the first matching hotkey is bright. */
+      _menuitem *item = &menuitem[count];
+      int highlighted = 0;
+      count2 = 0;
+      while (count2 < item->sizex && count2 < (int)sizeof(item->label) && item->label[count2])
       {
-        /* Letters up to and including the key's letter are drawn here so that
-           that one can be bright; the rest of the label is drawn dim by the
-           loop below.  With no letter to find (hotletter == 0) this loop draws
-           nothing and the label comes out entirely dim. */
-        while (count2 < menuitem[count].sizex && menuitem[count].label[count2] != 0)
+        char run[sizeof(item->label) + 1];
+        int start = count2;
+        while (count2 < item->sizex && count2 < (int)sizeof(item->label) && item->label[count2])
         {
-          labelascii = toupper(menuitem[count].label[count2]);
-          if (hotletter == labelascii)
-          {
-            drawtext("/c", menuitem[count].x + count2 * menuitem[count].textsize, menuitem[count].y,
-                     menuitem[count].textsize, menuitem[count].r, menuitem[count].g, menuitem[count].b, 1.0f,
-                     menuitem[count].label[count2]);
-            count2++;
+          if (!highlighted && item->highlight && hotletter &&
+              toupper((unsigned char)item->label[count2]) == hotletter)
             break;
-          }
-          drawtext("/c", menuitem[count].x + count2 * menuitem[count].textsize, menuitem[count].y,
-                   menuitem[count].textsize, (float)(menuitem[count].r * itembright),
-                   (float)(menuitem[count].g * itembright),
-                   (float)(menuitem[count].b * itembright), 1.0f,
-                   menuitem[count].label[count2]);
-
           count2++;
         }
-      }
-
-      while (count2 < menuitem[count].sizex && menuitem[count].label[count2] != 0)
-      {
-        drawtext("/c", menuitem[count].x + count2 * menuitem[count].textsize, menuitem[count].y,
-                 menuitem[count].textsize, (float)(menuitem[count].r * itembright),
-                 (float)(menuitem[count].g * itembright),
-                 (float)(menuitem[count].b * itembright), 1.0f, menuitem[count].label[count2]);
-        count2++;
+        float brightness = itembright;
+        if (count2 == start)
+        {
+          highlighted = 1;
+          brightness = 1.0f;
+          count2++;
+        }
+        memcpy(run, item->label + start, count2 - start);
+        run[count2 - start] = 0;
+        drawtext("/s", item->x + start * item->textsize, item->y, item->textsize,
+                 item->r * brightness, item->g * brightness, item->b * brightness, 1.0f, run);
       }
 
       if (menuitem[count].type == 1)
@@ -405,11 +409,10 @@ void drawmenuitems(void)
           yoffset = menuitem[count].textsize;
           xoffset = 0;
         }
-        for (count2 = 0; count2 < menuitem[count].sizex; count2++)
-          drawtext("", menuitem[count].x + xoffset + count2 * menuitem[count].textsize, menuitem[count].y + yoffset,
-                   menuitem[count].textsize, (float)(menuitem[count].r * (menuitem[count].highlight + 1)) / 32,
-                   (float)(menuitem[count].g * (menuitem[count].highlight + 1)) / 32,
-                   (float)(menuitem[count].b * (menuitem[count].highlight + 1)) / 32, 1.0f);
+        drawmenubar(item->sizex, item->x + xoffset, item->y + yoffset, item->textsize,
+                    item->r * (item->highlight + 1) / 32.0f,
+                    item->g * (item->highlight + 1) / 32.0f,
+                    item->b * (item->highlight + 1) / 32.0f);
 
         if (!menuitem[count].active)
         {
