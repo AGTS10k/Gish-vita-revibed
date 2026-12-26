@@ -63,6 +63,8 @@ void playermenu(void)
   int deletewait;
   int nameentrystarted;
   int namewasopen;
+  int waslist;
+  int launchplayer;
 
   resetmenuitems();
 
@@ -172,7 +174,9 @@ void playermenu(void)
       nameentrystarted = 1;
       joystickmenu = 0;
     }
-    namewasopen = (numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1);
+    namewasopen  = (numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1);
+    waslist      = (playernum == -1);
+    launchplayer = 0;
     checkmenuitems();
     joystickmenu = 1;
 
@@ -183,10 +187,15 @@ void playermenu(void)
 
     if (playernum != -1)
     {
+      /* Picking an existing player goes straight into its game menu, as it
+         always has: arm the launch on the pick frame, run it after the
+         swap below. */
+      if (waslist && !deleteplayer && player[playernum].name[0] != 0)
+        launchplayer = 1;
       /* Tapping Back while the name field is open cancels the entry (same
          as the cancel button) instead of leaving the player menu with the
          typed name kept. */
-      if (namewasopen && menuitem[0].active)
+      else if (namewasopen && menuitem[0].active)
       {
         menuitem[0].active = 0;
         menuitem[1].active = 0;
@@ -365,6 +374,15 @@ void playermenu(void)
     }
     else
       deletewait = 0;
+
+    if (launchplayer && playernum != -1)
+    {
+      playerstartmenu();
+
+      joymenunum = 0;
+
+      playernum = -1;
+    }
 
     if (playernum != -1)
       if (player[playernum].name[0] != 0)
