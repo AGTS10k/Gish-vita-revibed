@@ -85,6 +85,7 @@ void edittextures(void)
     for (count = 0; count < 32; count++)
     {
 
+      ensuretiletexture(count + textureedit.pagenum * 32);
       glBindTexture(GL_TEXTURE_2D, texture[count + textureedit.pagenum * 32].glname);
 
 #if defined(GLES)
@@ -224,6 +225,7 @@ void edittextures(void)
 
     if (textureedit.texturenum != -1)
     {
+      ensuretiletexture(textureedit.texturenum);
       glBindTexture(GL_TEXTURE_2D, texture[textureedit.texturenum].glname);
 
 #if defined(GLES)
@@ -410,7 +412,14 @@ void edittextures(void)
           if (strlen(filename) == 0)
             texture[clickedTexture].filename[0] = 0;
           else
+          {
             loadtexturetga(clickedTexture, filename, 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
+            if (clickedTexture < 256)
+            {
+              ensuretiletexture(clickedTexture);
+              buildlevelatlas();
+            }
+          }
         }
         continue;
       }
@@ -741,6 +750,9 @@ void loadleveltiles(char *filename)
   loadtexturetga(253, "amber1.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
   loadtexturetga(254, "amber2.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
   loadtexturetga(255, "amber3.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
+
+  for (count = 1; count < 251; count++)
+    setupblockflags(count);
 
   buildlevelatlas();
 }

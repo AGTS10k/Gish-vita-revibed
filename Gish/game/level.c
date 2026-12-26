@@ -396,8 +396,9 @@ void loadlevel(char *filename)
 
   if ((fp = fopen(filepath, "rb")) != NULL)
   {
-    if (fread(&version, sizeof(version), 1, fp) != 1 ||
-        version < 0 || version == 7 || version == 8 || version > 11)
+    version = -1;
+    fread2(&version, 4, 1, fp);
+    if (version < 0 || version == 7 || version == 8 || version > 11)
     {
       fclose(fp);
       return;

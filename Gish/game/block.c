@@ -26,6 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #endif
 
 #include "../game/block.h"
+#include "../math/vector.h"
 #include "../sdl/endian.h"
 #include "../sdl/file.h"
 #include "../video/texture.h"
@@ -84,6 +85,13 @@ void setupblockflags(int blocknum)
   block[blocknum].flags = 0;
   for (count = 0; count < block[blocknum].numoflines; count++)
   {
+    float *line = block[blocknum].line[count];
+    float *n    = block[blocknum].normal[count];
+    n[0]        = line[1] - line[3];
+    n[1]        = line[2] - line[0];
+    n[2]        = 0.0f;
+    normalizevector(n, n);
+
     if (block[blocknum].line[count][0] == 0.0f)
       if (block[blocknum].line[count][1] == 1.0f)
         if (block[blocknum].line[count][2] == 1.0f)

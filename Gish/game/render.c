@@ -492,9 +492,9 @@ static void levelbatch_flush(void)
   GLuint lasttex = 0;
   int lightcount = passlight;
   float inv = 0.0f;
-  levelbatch_sort();
   if (!levelbatch_num)
     return;
+  levelbatch_sort();
 
   if (pass == GRADIENT && frame.light[lightcount].intensity != 0.0f)
     inv = 1.0f / frame.light[lightcount].intensity;
@@ -549,7 +549,7 @@ static void levelbatch_flush(void)
 #endif
     if (!bound || tex != lasttex || forcebind)
     {
-      if (bound && tex != lasttex)
+      if (bound && (tex != lasttex || forcebind))
       {
         flushgeometry(pending);
         pending = 0;
@@ -880,8 +880,10 @@ void renderlevel(void)
     levelbatch_begin(EDGES, lightcount);
     const float *pos = frame.light[lightcount].position;
     const float reach = frame.light[lightcount].intensity * 0.5f + 1.0f;
-    int x0 = fmaxf(0, fmaxf((int)(view.position[0] - view.zoomx), ceilf(pos[0] - reach)));
-    int y0 = fmaxf(0, fmaxf((int)(view.position[1] - view.zoomy), ceilf(pos[1] - reach)));
+    /* Edge lighting uses inverse-square attenuation with no radial cutoff, so
+       keep master/PC v1.6 viewport left/bottom bounds to avoid edge pop-in. */
+    int x0 = fmaxf(0, (int)(view.position[0] - view.zoomx));
+    int y0 = fmaxf(0, (int)(view.position[1] - view.zoomy));
     int x1 = fminf(255, fminf(view.position[0] + view.zoomx, pos[0] + reach));
     int y1 = fminf(255, fminf(view.position[1] + view.zoomy, pos[1] + reach));
     for (count = y0; count <= y1; count++)

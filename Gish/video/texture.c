@@ -935,6 +935,11 @@ void resetglcontext(void)
 
   glFinish();
 
+  /* Delete the old context BEFORE creating the new one: on Vita PVR_PSP2
+     holding two 4x MSAA EGL contexts simultaneously on the same window can
+     exhaust CDRAM/driver memory and fail creation silently. */
+  if (oldctx)
+    SDL_GL_DeleteContext(oldctx);
 
   /* Mirror the attributes main() sets before SDL_CreateWindow. */
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -947,14 +952,7 @@ void resetglcontext(void)
   gishglcontext = SDL_GL_CreateContext(globalwindow);
   TO_DEBUG_LOG("GLRESET old %p new %p err=[%s]\n", oldctx, (void *)gishglcontext, SDL_GetError());
   if (!gishglcontext)
-  {
-    /* SDL keeps the old context alive if creation fails. */
-    gishglcontext = oldctx;
-    SDL_GL_MakeCurrent(globalwindow, oldctx);
     return;
-  }
-  if (oldctx)
-    SDL_GL_DeleteContext(oldctx);
 
   loadglextentions();
   glDisable(GL_DEPTH_TEST);

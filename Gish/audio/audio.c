@@ -176,9 +176,9 @@ int updateogg(void)
   alGetSourcei(oggsource, AL_BUFFERS_PROCESSED, &processed);
   while (processed-- > 0)
   {
-    ALuint buffer;
+    ALuint buffer = 0;
     alSourceUnqueueBuffers(oggsource, 1, &buffer);
-    if (streamogg(buffer))
+    if (buffer && streamogg(buffer))
       alSourceQueueBuffers(oggsource, 1, &buffer);
   }
   /* Drain the last partial queue at EOF. Restart only on underrun. */

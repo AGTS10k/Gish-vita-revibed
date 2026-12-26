@@ -358,13 +358,14 @@ void rendershadows(void)
     glStencilOp(GL_KEEP, GL_REPLACE, GL_REPLACE);
     glStencilFunc(GL_ALWAYS, (1 << lightcount), (1 << lightcount));
 
-    /* A caster can sit off screen between the light and a visible
-       receiver. Intersect the light box with the hull of light and view. */
+    /* A caster can sit off screen between the light and a visible receiver.
+       Use the hull of light and view without clamping to 0.5*intensity so
+       shadows on edge lighting and specular highlights match PC v1.6. */
     const float *pos = frame.light[lightcount].position;
-    float xmin = fmaxf(pos[0] - lightrange, fminf(pos[0], view.position[0] - view.zoomx));
-    float xmax = fminf(pos[0] + lightrange, fmaxf(pos[0], view.position[0] + view.zoomx));
-    float ymin = fmaxf(pos[1] - lightrange, fminf(pos[1], view.position[1] - view.zoomy));
-    float ymax = fminf(pos[1] + lightrange, fmaxf(pos[1], view.position[1] + view.zoomy));
+    float xmin = fminf(pos[0], view.position[0] - view.zoomx);
+    float xmax = fmaxf(pos[0], view.position[0] + view.zoomx);
+    float ymin = fminf(pos[1], view.position[1] - view.zoomy);
+    float ymax = fmaxf(pos[1], view.position[1] + view.zoomy);
     int x0 = fmaxf(0, floorf(xmin - 1)), x1 = fminf(255, ceilf(xmax));
     int y0 = fmaxf(0, floorf(ymin - 1)), y1 = fminf(255, ceilf(ymax));
     for (count = y0; count <= y1; count++)

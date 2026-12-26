@@ -361,6 +361,7 @@ static void perf_probe_textures(void)
       else
       {
         glEnable(GL_TEXTURE_2D);
+        ensuretiletexture(tnum);
         glBindTexture(GL_TEXTURE_2D, texture[tnum].glname);
       }
 
@@ -1963,7 +1964,6 @@ void simulation(void)
   {
     objectcollisionobject(count);
   }
-  playerselfcollision();
   PERF_SIM(PERFSIM_OBJOBJ);
 
   objectcycle();
