@@ -356,6 +356,9 @@ static void gradbatch_flush(void)
   glEnableClientState(GL_VERTEX_ARRAY);
   glVertexPointer(2, GL_FLOAT, 6 * sizeof(float), gradbatch_verts);
   glDrawArrays(GL_TRIANGLES, 0, gradbatch_quads * 6);
+#if defined(GISH_INSTRUMENT)
+  perf_leveldraws++;
+#endif
   glDisableClientState(GL_VERTEX_ARRAY);
   glDisableClientState(GL_TEXTURE_COORD_ARRAY); /* unit 0 */
   glClientActiveTexture(GL_TEXTURE1);
@@ -428,6 +431,9 @@ static void edgebatch_flush(void)
   glEnableClientState(GL_VERTEX_ARRAY);
   glVertexPointer(2, GL_FLOAT, 8 * sizeof(float), edgebatch_verts);
   glDrawArrays(GL_TRIANGLES, 0, edgebatch_quads * 6);
+#if defined(GISH_INSTRUMENT)
+  perf_leveldraws++;
+#endif
   glDisableClientState(GL_COLOR_ARRAY);
   glDisableClientState(GL_TEXTURE_COORD_ARRAY);
   glDisableClientState(GL_VERTEX_ARRAY);
@@ -2178,13 +2184,13 @@ void renderobjects(void)
               int   edge, k;
               float lscale;
               const int quadindex[6] = {0, 1, 2, 0, 2, 3};
+              if (edges < 1)
+                edges = 1;
               GLfloat vtxT[edges * 18];
               GLfloat texT[edges * 12];
               GLfloat lightT[edges * 12];
               GLfloat colorT[edges * 24];
 
-              if (edges < 1)
-                edges = 1;
               lscale = (frame.light[lightcount].intensity != 0.0f)
                            ? 1.0f / frame.light[lightcount].intensity
                            : 0.0f;

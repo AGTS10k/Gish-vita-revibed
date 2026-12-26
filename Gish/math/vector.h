@@ -65,7 +65,9 @@ static inline void normalizevector(float result[3], float vec[3])
 
 static inline void copyvector(float *result, float *vec)
 {
-  memcpy(result, vec, 12);
+  result[0] = vec[0];
+  result[1] = vec[1];
+  result[2] = vec[2];
 }
 
 static inline void negvector(float *result, float *vec)
@@ -80,7 +82,6 @@ static inline void zerovector(float result[3])
   result[0] = 0;
   result[1] = 0;
   result[2] = 0;
-  //	memset(result,0,12);
 }
 
 static inline void addvectors(float *result, float *vec, float *vec2)

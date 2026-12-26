@@ -25,6 +25,7 @@ void setupphysics(void);
 void particlecollision(int particlenum);
 void objectcollision(int objectnum);
 void objectcollisionobject(int objectnum);
+void playerselfcollision(void);
 void bondsimulation2(void);
 int lineintersectline2(float *intersectpoint, float *normal, float *scale, float *startpoint, float *endpoint,
                        float *vertex1, float *vertex2);
