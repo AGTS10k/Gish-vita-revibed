@@ -92,7 +92,6 @@ int                perf_lvlb_binds[10];
    Same geometry and same draw count in all three, so only the texture
    identity and the number of binds change. */
 int perf_lvlb_mode;
-int perf_lvlb_bound;
 /* Object-pass texture binds (renderobjects(), the two per-object
    glBindTexture(texture[objectrender[count].texturenum].glname) sites).
    switches counts binds to a different GL name than the previous object
@@ -148,9 +147,6 @@ static void levelbatch_sort(void)
   int blocknum, count, i, num;
 
   num = levelbatch_num;
-  if (num == 0)
-    return;
-
   /* counting sort by block number, which doubles as the texture index */
   for (blocknum = 0; blocknum < LEVELBATCH_BLOCKS; blocknum++)
     levelbatch_count[blocknum] = 0;
@@ -168,125 +164,17 @@ static void levelbatch_sort(void)
     levelbatch_order[levelbatch_cursor[levelbatch_block[i]]++] = i;
 }
 
-static void levelbatch_flush(void)
-{
-  int blocknum, count, i, num;
-  int first, numquads;
-  float *vp, *tp;
-  GLuint lasttex = 0;
+enum levelpass { AMBIENT, GRADIENT, EDGES };
+static enum levelpass pass;
+static int passlight;
 
-  num = levelbatch_num;
-  if (num == 0)
-    return;
+static void levelbatch_flush(void);
 
-  levelbatch_sort();
-
-#if defined(GISH_INSTRUMENT)
-  perf_lvlb_bound = 0;
-#endif
-
-  for (blocknum = 1; blocknum < LEVELBATCH_BLOCKS; blocknum++)
-  {
-    float au0 = 0.0f, av0 = 0.0f, au1 = 1.0f, av1 = 1.0f;
-
-    numquads = levelbatch_count[blocknum];
-    first    = levelbatch_start[blocknum];
-    if (numquads == 0)
-      continue;
-
-    if (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
-    {
-      au0 = levelatlas_uv[blocknum][0];
-      av0 = levelatlas_uv[blocknum][1];
-      au1 = levelatlas_uv[blocknum][2];
-      av1 = levelatlas_uv[blocknum][3];
-    }
-
-#if defined(GISH_INSTRUMENT)
-    if (perf_lvlb_mode == 2 && perf_lvlb_bound)
-    {
-      /* mode 2: same texture, one bind per pass */
-    }
-    else if (perf_lvlb_mode != 0)
-    {
-      glBindTexture(GL_TEXTURE_2D, texture[1].glname);
-      perf_levelbinds++;
-    }
-    else
-    {
-      GLuint tex = (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
-                       ? levelatlas_glname
-                       : texture[blocknum].glname;
-      if (tex != lasttex)
-      {
-        glBindTexture(GL_TEXTURE_2D, tex);
-        lasttex = tex;
-        perf_levelbinds++;
-      }
-    }
-    perf_lvlb_bound = 1;
-    perf_leveldraws++;
-#else
-    {
-      GLuint tex = (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
-                       ? levelatlas_glname
-                       : texture[blocknum].glname;
-      if (tex != lasttex)
-      {
-        glBindTexture(GL_TEXTURE_2D, tex);
-        lasttex = tex;
-      }
-    }
-#endif
-
-#if defined(GLES)
-    /* same vertices, same texcoords and same winding as the old
-       GL_TRIANGLE_FAN, emitted as two triangles per cell */
-    vp = levelbatch_verts;
-    tp = levelbatch_texco;
-    for (i = 0; i < numquads; i++)
-    {
-      int   q = levelbatch_order[first + i];
-      float x = levelbatch_x[q];
-      float y = levelbatch_y[q];
-
-      *vp++ = x;     *vp++ = y + 1.0f; *tp++ = au0; *tp++ = av0;
-      *vp++ = x + 1.0f; *vp++ = y + 1.0f; *tp++ = au1; *tp++ = av0;
-      *vp++ = x + 1.0f; *vp++ = y;     *tp++ = au1; *tp++ = av1;
-      *vp++ = x;     *vp++ = y + 1.0f; *tp++ = au0; *tp++ = av0;
-      *vp++ = x + 1.0f; *vp++ = y;     *tp++ = au1; *tp++ = av1;
-      *vp++ = x;     *vp++ = y;     *tp++ = au0; *tp++ = av1;
-    }
-    glVertexPointer(2, GL_FLOAT, 0, levelbatch_verts);
-    glTexCoordPointer(2, GL_FLOAT, 0, levelbatch_texco);
-    glDrawArrays(GL_TRIANGLES, 0, numquads * 6);
-#else
-    glBegin(GL_QUADS);
-    for (i = 0; i < numquads; i++)
-    {
-      int   q = levelbatch_order[first + i];
-      float x = levelbatch_x[q];
-      float y = levelbatch_y[q];
-
-      glTexCoord2f(au0, av0);
-      glVertex3f(x, y + 1.0f, 0.0f);
-      glTexCoord2f(au1, av0);
-      glVertex3f(x + 1.0f, y + 1.0f, 0.0f);
-      glTexCoord2f(au1, av1);
-      glVertex3f(x + 1.0f, y, 0.0f);
-      glTexCoord2f(au0, av1);
-      glVertex3f(x, y, 0.0f);
-    }
-    glEnd();
-#endif
-  }
-
-  levelbatch_num = 0;
-}
-
-static void levelbatch_begin(void)
+static void levelbatch_begin(enum levelpass mode, int light)
 {
   levelbatch_num = 0;
+  pass = mode;
+  passlight = light;
 }
 
 static void levelbatch_add(int blocknum, int x, int y)
@@ -347,23 +235,10 @@ static void gradbatch_flush(void)
     return;
 
 #if defined(GLES)
-  glClientActiveTexture(GL_TEXTURE1);
-  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-  glTexCoordPointer(2, GL_FLOAT, 6 * sizeof(float), gradbatch_verts + 4);
-  glClientActiveTexture(GL_TEXTURE0);
-  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-  glTexCoordPointer(2, GL_FLOAT, 6 * sizeof(float), gradbatch_verts + 2);
-  glEnableClientState(GL_VERTEX_ARRAY);
-  glVertexPointer(2, GL_FLOAT, 6 * sizeof(float), gradbatch_verts);
   glDrawArrays(GL_TRIANGLES, 0, gradbatch_quads * 6);
 #if defined(GISH_INSTRUMENT)
   perf_leveldraws++;
 #endif
-  glDisableClientState(GL_VERTEX_ARRAY);
-  glDisableClientState(GL_TEXTURE_COORD_ARRAY); /* unit 0 */
-  glClientActiveTexture(GL_TEXTURE1);
-  glDisableClientState(GL_TEXTURE_COORD_ARRAY); /* unit 1 */
-  glClientActiveTexture(GL_TEXTURE0);
 #endif
 
   gradbatch_quads = 0;
@@ -422,21 +297,10 @@ static void edgebatch_flush(void)
     return;
 
 #if defined(GLES)
-  glActiveTextureARB(GL_TEXTURE0_ARB);
-  glClientActiveTexture(GL_TEXTURE0);
-  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-  glTexCoordPointer(2, GL_FLOAT, 8 * sizeof(float), edgebatch_verts + 2);
-  glEnableClientState(GL_COLOR_ARRAY);
-  glColorPointer(4, GL_FLOAT, 8 * sizeof(float), edgebatch_verts + 4);
-  glEnableClientState(GL_VERTEX_ARRAY);
-  glVertexPointer(2, GL_FLOAT, 8 * sizeof(float), edgebatch_verts);
   glDrawArrays(GL_TRIANGLES, 0, edgebatch_quads * 6);
 #if defined(GISH_INSTRUMENT)
   perf_leveldraws++;
 #endif
-  glDisableClientState(GL_COLOR_ARRAY);
-  glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-  glDisableClientState(GL_VERTEX_ARRAY);
 #endif
 
   edgebatch_quads = 0;
@@ -473,15 +337,351 @@ static void edgebatch_add(const float *quad, const float *tx, const float *color
 #endif
 }
 
+static void flushgeometry(int pending)
+{
+#if defined(GLES)
+  if (pass == GRADIENT)
+    gradbatch_flush();
+  else if (pass == EDGES)
+    edgebatch_flush();
+  else if (pending)
+  {
+    glDrawArrays(GL_TRIANGLES, 0, pending * 6);
+#if defined(GISH_INSTRUMENT)
+    perf_leveldraws++;
+#endif
+  }
+#endif
+}
+
+static void addedges(int blocknum, int first, int numtiles, int lightcount)
+{
+  float vec[3], vec2[3], vec3[3], normal[3], scale;
+  int tile, line;
+  for (tile = 0; tile < numtiles; tile++)
+  {
+    int q  = levelbatch_order[first + tile];
+    int gx = (int)levelbatch_x[q];
+    int gy = (int)levelbatch_y[q];
+
+    for (line = 0; line < block[blocknum].numoflines; line++)
+      if (((level.gridflags[gy][gx] >> line) & 1) == 0)
+      {
+        normal[0] = -(block[blocknum].line[line][3] - block[blocknum].line[line][1]);
+        normal[1] = (block[blocknum].line[line][2] - block[blocknum].line[line][0]);
+        normal[2] = 0.0f;
+        normalizevector(normal, normal);
+
+#if defined(GLES)
+        {
+          GLfloat color[] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1};
+          GLfloat quad[]  = {(float)gx + block[blocknum].line[line][0],
+                            (float)gy + block[blocknum].line[line][1],
+                            (float)gx + block[blocknum].line[line][2],
+                            (float)gy + block[blocknum].line[line][3],
+                            (float)gx + block[blocknum].line[line][2] - normal[0] * 0.125f,
+                            (float)gy + block[blocknum].line[line][3] - normal[1] * 0.125f,
+                            (float)gx + block[blocknum].line[line][0] - normal[0] * 0.125f,
+                            (float)gy + block[blocknum].line[line][1] - normal[1] * 0.125f};
+          GLfloat tx[]    = {block[blocknum].line[line][0],
+                          1.0f - block[blocknum].line[line][1],
+                          block[blocknum].line[line][2],
+                          1.0f - block[blocknum].line[line][3],
+                          (block[blocknum].line[line][2] - normal[0] * 0.125f),
+                          1.0f - (block[blocknum].line[line][3] - normal[1] * 0.125f),
+                          (block[blocknum].line[line][0] - normal[0] * 0.125f),
+                          1.0f - (block[blocknum].line[line][1] - normal[1] * 0.125f)};
+
+          /* Atlas: the edge texcoords are in 0..1 of the old 32x32 tile.
+             Map them into the tile's cell and clamp, which reproduces the
+             GL_CLAMP_TO_EDGE the old per-tile texture had. */
+          if (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
+          {
+            int ki;
+            float u0 = levelatlas_uv[blocknum][0];
+            float v0 = levelatlas_uv[blocknum][1];
+            float u1 = levelatlas_uv[blocknum][2];
+            float v1 = levelatlas_uv[blocknum][3];
+
+            for (ki = 0; ki < 4; ki++)
+            {
+              float uu = u0 + tx[ki * 2] * (u1 - u0);
+              float vv = v0 + tx[ki * 2 + 1] * (v1 - v0);
+              if (uu < u0) uu = u0;
+              if (uu > u1) uu = u1;
+              if (vv < v0) vv = v0;
+              if (vv > v1) vv = v1;
+              tx[ki * 2]     = uu;
+              tx[ki * 2 + 1] = vv;
+            }
+          }
+
+          vec[0] = (float)gx + block[blocknum].line[line][0];
+          vec[1] = (float)gy + block[blocknum].line[line][1];
+          vec[2] = 0.0f;
+          subtractvectors(vec2, frame.light[lightcount].position, vec);
+          normalizevector(vec3, vec2);
+          scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
+                  / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
+          scalevector(vec2, frame.light[lightcount].color, scale);
+          color[0] = vec2[0];
+          color[1] = vec2[1];
+          color[2] = vec2[2];
+
+          vec[0] = (float)gx + block[blocknum].line[line][2];
+          vec[1] = (float)gy + block[blocknum].line[line][3];
+          vec[2] = 0.0f;
+          subtractvectors(vec2, frame.light[lightcount].position, vec);
+          normalizevector(vec3, vec2);
+          scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
+                  / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
+          scalevector(vec2, frame.light[lightcount].color, scale);
+          color[4] = vec2[0];
+          color[5] = vec2[1];
+          color[6] = vec2[2];
+
+          edgebatch_add(quad, tx, color);
+        }
+#else
+        glBegin(GL_QUADS);
+
+        vec[0] = (float)gx + block[blocknum].line[line][0];
+        vec[1] = (float)gy + block[blocknum].line[line][1];
+        vec[2] = 0.0f;
+        subtractvectors(vec2, frame.light[lightcount].position, vec);
+        normalizevector(vec3, vec2);
+        scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
+                / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
+        scalevector(vec2, frame.light[lightcount].color, scale);
+        glColor3fv(vec2);
+        glTexCoord2f(block[blocknum].line[line][0], 1.0f - block[blocknum].line[line][1]);
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        vec[0] = (float)gx + block[blocknum].line[line][2];
+        vec[1] = (float)gy + block[blocknum].line[line][3];
+        vec[2] = 0.0f;
+        subtractvectors(vec2, frame.light[lightcount].position, vec);
+        normalizevector(vec3, vec2);
+        scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
+                / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
+        scalevector(vec2, frame.light[lightcount].color, scale);
+        glColor3fv(vec2);
+        glTexCoord2f(block[blocknum].line[line][2], 1.0f - block[blocknum].line[line][3]);
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        vec[0] = (float)gx + block[blocknum].line[line][2] - normal[0] * 0.125f;
+        vec[1] = (float)gy + block[blocknum].line[line][3] - normal[1] * 0.125f;
+        glColor3f(0.0f, 0.0f, 0.0f);
+        glTexCoord2f((block[blocknum].line[line][2] - normal[0] * 0.125f),
+                     1.0f - (block[blocknum].line[line][3] - normal[1] * 0.125f));
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        vec[0] = (float)gx + block[blocknum].line[line][0] - normal[0] * 0.125f;
+        vec[1] = (float)gy + block[blocknum].line[line][1] - normal[1] * 0.125f;
+        glColor3f(0.0f, 0.0f, 0.0f);
+        glTexCoord2f((block[blocknum].line[line][0] - normal[0] * 0.125f),
+                     1.0f - (block[blocknum].line[line][1] - normal[1] * 0.125f));
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        glEnd();
+#endif
+      }
+  }
+}
+
+static void levelbatch_flush(void)
+{
+  int pending = 0, bound = 0;
+  GLuint lasttex = 0;
+  int lightcount = passlight;
+  float inv = 0.0f;
+  levelbatch_sort();
+  if (!levelbatch_num)
+    return;
+
+  if (pass == GRADIENT && frame.light[lightcount].intensity != 0.0f)
+    inv = 1.0f / frame.light[lightcount].intensity;
+#if defined(GLES)
+  if (pass == AMBIENT)
+  {
+    glVertexPointer(2, GL_FLOAT, 0, levelbatch_verts);
+    glTexCoordPointer(2, GL_FLOAT, 0, levelbatch_texco);
+  }
+  else
+  {
+    glEnableClientState(GL_VERTEX_ARRAY);
+    if (pass == GRADIENT)
+    {
+      glClientActiveTexture(GL_TEXTURE1);
+      glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+      glTexCoordPointer(2, GL_FLOAT, 6 * sizeof(float), gradbatch_verts + 4);
+      glClientActiveTexture(GL_TEXTURE0);
+      glTexCoordPointer(2, GL_FLOAT, 6 * sizeof(float), gradbatch_verts + 2);
+      glVertexPointer(2, GL_FLOAT, 6 * sizeof(float), gradbatch_verts);
+    }
+    else
+    {
+      glEnableClientState(GL_COLOR_ARRAY);
+      glColorPointer(4, GL_FLOAT, 8 * sizeof(float), edgebatch_verts + 4);
+      glTexCoordPointer(2, GL_FLOAT, 8 * sizeof(float), edgebatch_verts + 2);
+      glVertexPointer(2, GL_FLOAT, 8 * sizeof(float), edgebatch_verts);
+    }
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  }
+#endif
+
+  for (int blocknum = 1; blocknum < LEVELBATCH_BLOCKS; blocknum++)
+  {
+    int first = levelbatch_start[blocknum], numquads = levelbatch_count[blocknum];
+    if (!numquads)
+      continue;
+
+    int packed = levelatlas_ready && blocknum < 256 && levelatlas_use[blocknum];
+    GLuint tex = packed ? levelatlas_glname : texture[blocknum].glname;
+    float au0 = packed ? levelatlas_uv[blocknum][0] : 0.0f;
+    float av0 = packed ? levelatlas_uv[blocknum][1] : 0.0f;
+    float au1 = packed ? levelatlas_uv[blocknum][2] : 1.0f;
+    float av1 = packed ? levelatlas_uv[blocknum][3] : 1.0f;
+    int forcebind = 0;
+#if defined(GISH_INSTRUMENT)
+    if (perf_lvlb_mode && pass != EDGES)
+    {
+      tex = levelatlas_ready && levelatlas_use[1] ? levelatlas_glname : texture[1].glname;
+      forcebind = perf_lvlb_mode == 1;
+    }
+#endif
+    if (!bound || tex != lasttex || forcebind)
+    {
+      if (bound && tex != lasttex)
+      {
+        flushgeometry(pending);
+        pending = 0;
+      }
+      glBindTexture(GL_TEXTURE_2D, tex);
+      bound = 1;
+      lasttex = tex;
+#if defined(GISH_INSTRUMENT)
+      perf_levelbinds++;
+#endif
+    }
+
+    if (pass == EDGES)
+      addedges(blocknum, first, numquads, lightcount);
+    else if (pass == GRADIENT)
+    {
+      int count3;
+#if !defined(GLES)
+      float vec[3];
+#endif
+      for (count3 = 0; count3 < numquads; count3++)
+      {
+        int   q = levelbatch_order[first + count3];
+        float x = levelbatch_x[q];
+        float y = levelbatch_y[q];
+
+#if defined(GLES)
+        gradbatch_add(x, y, frame.light[lightcount].position, inv, au0, av0, au1, av1);
+#else
+        glBegin(GL_QUADS);
+
+        vec[0] = x;
+        vec[1] = y + 1.0f;
+        vec[2] = 0.0f;
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au0, av0);
+        setuplighttexcoord(lightcount, vec);
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        vec[0] = x + 1.0f;
+        vec[1] = y + 1.0f;
+        vec[2] = 0.0f;
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au1, av0);
+        setuplighttexcoord(lightcount, vec);
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        vec[0] = x + 1.0f;
+        vec[1] = y;
+        vec[2] = 0.0f;
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au1, av1);
+        setuplighttexcoord(lightcount, vec);
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        vec[0] = x;
+        vec[1] = y;
+        vec[2] = 0.0f;
+        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au0, av1);
+        setuplighttexcoord(lightcount, vec);
+        glVertex3f(vec[0], vec[1], 0.0f);
+
+        glEnd();
+#endif
+      }
+    }
+    else
+    {
+      int i;
+#if defined(GLES)
+      float *vp, *tp;
+      /* same vertices, same texcoords and same winding as the old
+         GL_TRIANGLE_FAN, emitted as two triangles per cell */
+      vp = levelbatch_verts + pending * 12;
+      tp = levelbatch_texco + pending * 12;
+      for (i = 0; i < numquads; i++)
+      {
+        int   q = levelbatch_order[first + i];
+        float x = levelbatch_x[q];
+        float y = levelbatch_y[q];
+
+        *vp++ = x;     *vp++ = y + 1.0f; *tp++ = au0; *tp++ = av0;
+        *vp++ = x + 1.0f; *vp++ = y + 1.0f; *tp++ = au1; *tp++ = av0;
+        *vp++ = x + 1.0f; *vp++ = y;     *tp++ = au1; *tp++ = av1;
+        *vp++ = x;     *vp++ = y + 1.0f; *tp++ = au0; *tp++ = av0;
+        *vp++ = x + 1.0f; *vp++ = y;     *tp++ = au1; *tp++ = av1;
+        *vp++ = x;     *vp++ = y;     *tp++ = au0; *tp++ = av1;
+      }
+      pending += numquads;
+#else
+      glBegin(GL_QUADS);
+      for (i = 0; i < numquads; i++)
+      {
+        int   q = levelbatch_order[first + i];
+        float x = levelbatch_x[q];
+        float y = levelbatch_y[q];
+
+        glTexCoord2f(au0, av0);
+        glVertex3f(x, y + 1.0f, 0.0f);
+        glTexCoord2f(au1, av0);
+        glVertex3f(x + 1.0f, y + 1.0f, 0.0f);
+        glTexCoord2f(au1, av1);
+        glVertex3f(x + 1.0f, y, 0.0f);
+        glTexCoord2f(au0, av1);
+        glVertex3f(x, y, 0.0f);
+      }
+      glEnd();
+#endif
+    }
+  }
+  flushgeometry(pending);
+#if defined(GLES)
+  if (pass != AMBIENT)
+  {
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    if (pass == EDGES)
+      glDisableClientState(GL_COLOR_ARRAY);
+    else
+    {
+      glClientActiveTexture(GL_TEXTURE1);
+      glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+      glClientActiveTexture(GL_TEXTURE0);
+    }
+  }
+#endif
+  levelbatch_num = 0;
+}
+
 void renderlevelback(void)
 {
-  int count, count2, count3;
-  int lightcount;
-  int blocknum;
-  int lightrange;
-  float vec[3];
-  GLuint lasttex = 0;
-  // float texcoord[2];
+  int count, count2, lightcount, blocknum;
 
 #if defined(GLES)
   glColor4f(level.ambient[0][0], level.ambient[0][1], level.ambient[0][2], 1.0f);
@@ -496,7 +696,7 @@ void renderlevelback(void)
     int    _tiles = perf_leveltiles, _draws = perf_leveldraws;
     int    _binds = perf_levelbinds;
 #endif
-  levelbatch_begin();
+  levelbatch_begin(AMBIENT, 0);
 
   for (count = view.position[1] - view.zoomy; count <= view.position[1] + view.zoomy; count++)
     if (count >= 0 && count < 256)
@@ -550,9 +750,6 @@ void renderlevelback(void)
 
   for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
   {
-    float inv = (frame.light[lightcount].intensity != 0.0f)
-                    ? 1.0f / frame.light[lightcount].intensity
-                    : 0.0f;
 #if defined(GISH_INSTRUMENT)
     Uint64 _lt     = SDL_GetPerformanceCounter();
     int    _ltiles = perf_leveltiles, _ldraws = perf_leveldraws;
@@ -567,144 +764,41 @@ void renderlevelback(void)
     glActiveTextureARB(GL_TEXTURE1_ARB);
     glEnable(GL_TEXTURE_2D);
     glActiveTextureARB(GL_TEXTURE0_ARB);
-    lasttex = 0;
 
     glColor4f(frame.light[lightcount].color[0], frame.light[lightcount].color[1],
               frame.light[lightcount].color[2], 1.0f);
 
-    levelbatch_begin();
-    for (count = view.position[1] - view.zoomy; count <= view.position[1] + view.zoomy; count++)
-      if (count >= 0 && count < 256)
-        for (count2 = view.position[0] - view.zoomx; count2 <= view.position[0] + view.zoomx; count2++)
-          if (count2 >= 0 && count2 < 256)
-          {
-            blocknum = level.backgrid[count][count2];
+    levelbatch_begin(GRADIENT, lightcount);
+    const float *pos = frame.light[lightcount].position;
+    const float reach = frame.light[lightcount].intensity * 0.5f + 1.0f;
+    int x0 = fmaxf(0, fmaxf((int)(view.position[0] - view.zoomx), ceilf(pos[0] - reach)));
+    int y0 = fmaxf(0, fmaxf((int)(view.position[1] - view.zoomy), ceilf(pos[1] - reach)));
+    int x1 = fminf(255, fminf(view.position[0] + view.zoomx, pos[0] + reach));
+    int y1 = fminf(255, fminf(view.position[1] + view.zoomy, pos[1] + reach));
+    for (count = y0; count <= y1; count++)
+      for (count2 = x0; count2 <= x1; count2++)
+      {
+        blocknum = level.backgrid[count][count2];
 
-            if (block[blocknum].animation != 0)
-              if (block[blocknum].animationspeed != 0)
-                blocknum += (game.framenum / block[blocknum].animationspeed) % block[blocknum].animation;
+        if (block[blocknum].animation != 0)
+          if (block[blocknum].animationspeed != 0)
+            blocknum += (game.framenum / block[blocknum].animationspeed) % block[blocknum].animation;
 
-            if (!editor.active || !editor.showgrid)
-              if (level.grid[count][count2] != 0 && level.gridmod[count][count2] == 0)
-                if (!texture[level.grid[count][count2]].isalpha)
-                  blocknum = 0;
-
-            if (!editor.active || !editor.showgrid)
-              if (level.foregrid[count][count2] != 0)
-                if (!texture[level.foregrid[count][count2]].isalpha)
-                  blocknum = 0;
-
-            lightrange = frame.light[lightcount].intensity * 0.5f;
-            if ((count2 - frame.light[lightcount].position[0]) > lightrange + 1)
-              blocknum = 0;
-            if ((count - frame.light[lightcount].position[1]) > lightrange + 1)
+        if (!editor.active || !editor.showgrid)
+          if (level.grid[count][count2] != 0 && level.gridmod[count][count2] == 0)
+            if (!texture[level.grid[count][count2]].isalpha)
               blocknum = 0;
 
-            if (blocknum != 0)
-              levelbatch_add(blocknum, count2, count);
-          }
+        if (!editor.active || !editor.showgrid)
+          if (level.foregrid[count][count2] != 0)
+            if (!texture[level.foregrid[count][count2]].isalpha)
+              blocknum = 0;
 
-    levelbatch_sort();
-
-#if defined(GISH_INSTRUMENT)
-    perf_lvlb_bound = 0;
-#endif
-
-    for (blocknum = 1; blocknum < LEVELBATCH_BLOCKS; blocknum++)
-    {
-      int first    = levelbatch_start[blocknum];
-      int numquads = levelbatch_count[blocknum];
-      float au0 = 0.0f, av0 = 0.0f, au1 = 1.0f, av1 = 1.0f;
-      GLuint tex;
-
-      if (numquads == 0)
-        continue;
-
-      if (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
-      {
-        au0 = levelatlas_uv[blocknum][0];
-        av0 = levelatlas_uv[blocknum][1];
-        au1 = levelatlas_uv[blocknum][2];
-        av1 = levelatlas_uv[blocknum][3];
-        tex = levelatlas_glname;
-      }
-      else
-      {
-        tex = texture[blocknum].glname;
+        if (blocknum != 0)
+          levelbatch_add(blocknum, count2, count);
       }
 
-#if defined(GISH_INSTRUMENT)
-      if (perf_lvlb_mode == 2 && perf_lvlb_bound)
-      {
-        /* mode 2: same texture, one bind per pass */
-      }
-      else if (perf_lvlb_mode != 0)
-      {
-        glBindTexture(GL_TEXTURE_2D, texture[1].glname);
-        perf_levelbinds++;
-      }
-      else if (tex != lasttex)
-      {
-        glBindTexture(GL_TEXTURE_2D, tex);
-        lasttex = tex;
-        perf_levelbinds++;
-      }
-      perf_lvlb_bound = 1;
-#else
-      if (tex != lasttex)
-      {
-        glBindTexture(GL_TEXTURE_2D, tex);
-        lasttex = tex;
-      }
-#endif
-
-      for (count3 = 0; count3 < numquads; count3++)
-      {
-        int   q = levelbatch_order[first + count3];
-        float x = levelbatch_x[q];
-        float y = levelbatch_y[q];
-
-#if defined(GLES)
-        gradbatch_add(x, y, frame.light[lightcount].position, inv, au0, av0, au1, av1);
-#else
-        glBegin(GL_QUADS);
-
-        vec[0] = x;
-        vec[1] = y + 1.0f;
-        vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au0, av0);
-        setuplighttexcoord(lightcount, vec);
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        vec[0] = x + 1.0f;
-        vec[1] = y + 1.0f;
-        vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au1, av0);
-        setuplighttexcoord(lightcount, vec);
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        vec[0] = x + 1.0f;
-        vec[1] = y;
-        vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au1, av1);
-        setuplighttexcoord(lightcount, vec);
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        vec[0] = x;
-        vec[1] = y;
-        vec[2] = 0.0f;
-        glMultiTexCoord2fARB(GL_TEXTURE0_ARB, au0, av1);
-        setuplighttexcoord(lightcount, vec);
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glEnd();
-#endif
-      }
-
-#if defined(GLES)
-      gradbatch_flush();
-#endif
-    }
+    levelbatch_flush();
 
     // ptitSeb optimizations for Pandora
     glActiveTextureARB(GL_TEXTURE1_ARB);
@@ -731,11 +825,6 @@ void renderlevel(void)
   int count, count2;
   int lightcount;
   int blocknum;
-  int lightrange;
-  float vec[3], vec2[3], vec3[3];
-  float normal[3];
-  float scale;
-  GLuint lasttex = 0;
 
 #if defined(GLES)
   glColor4f(level.ambient[1][0], level.ambient[1][1], level.ambient[1][2], 1.0f);
@@ -744,7 +833,7 @@ void renderlevel(void)
 #else
   glColor3fv(level.ambient[1]);
 #endif
-  levelbatch_begin();
+  levelbatch_begin(AMBIENT, 0);
 
   for (count = view.position[1] - view.zoomy; count <= view.position[1] + view.zoomy; count++)
     if (count >= 0 && count < 256)
@@ -790,199 +879,41 @@ void renderlevel(void)
     glStencilFunc(GL_NOTEQUAL, (1 << lightcount), (1 << lightcount));
 
     glActiveTextureARB(GL_TEXTURE0_ARB);
-    lasttex = 0;
 
-    levelbatch_begin();
-    for (count = view.position[1] - view.zoomy; count <= view.position[1] + view.zoomy; count++)
-      if (count >= 0 && count < 256)
-        for (count2 = view.position[0] - view.zoomx; count2 <= view.position[0] + view.zoomx; count2++)
-          if (count2 >= 0 && count2 < 256)
-          {
-            blocknum = level.grid[count][count2];
-
-            if (block[blocknum].animation != 0)
-              if (block[blocknum].animationspeed != 0)
-                blocknum += (game.framenum / block[blocknum].animationspeed) % block[blocknum].animation;
-
-            if (level.gridmod[count][count2] == 1)
-              blocknum = 0;
-
-            if (blocknum >= 240 && blocknum < 248)
-              if (level.gridmod[count][count2] == 2)
-                blocknum += 8;
-
-            if (!editor.active || !editor.showgrid)
-              if (level.foregrid[count][count2] != 0)
-                if (!texture[level.foregrid[count][count2]].isalpha)
-                  blocknum = 0;
-
-            lightrange = frame.light[lightcount].intensity * 0.5f;
-
-            if ((count2 - frame.light[lightcount].position[0]) > lightrange + 1)
-              blocknum = 0;
-            if ((count - frame.light[lightcount].position[1]) > lightrange + 1)
-              blocknum = 0;
-
-            if (blocknum != 0)
-              levelbatch_add(blocknum, count2, count);
-          }
-
-    levelbatch_sort();
-
-    for (blocknum = 1; blocknum < LEVELBATCH_BLOCKS; blocknum++)
-    {
-      int first    = levelbatch_start[blocknum];
-      int numtiles = levelbatch_count[blocknum];
-      int tile, line;
-
-      if (numtiles == 0)
-        continue;
-
+    levelbatch_begin(EDGES, lightcount);
+    const float *pos = frame.light[lightcount].position;
+    const float reach = frame.light[lightcount].intensity * 0.5f + 1.0f;
+    int x0 = fmaxf(0, fmaxf((int)(view.position[0] - view.zoomx), ceilf(pos[0] - reach)));
+    int y0 = fmaxf(0, fmaxf((int)(view.position[1] - view.zoomy), ceilf(pos[1] - reach)));
+    int x1 = fminf(255, fminf(view.position[0] + view.zoomx, pos[0] + reach));
+    int y1 = fminf(255, fminf(view.position[1] + view.zoomy, pos[1] + reach));
+    for (count = y0; count <= y1; count++)
+      for (count2 = x0; count2 <= x1; count2++)
       {
-        GLuint tex = (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
-                         ? levelatlas_glname
-                         : texture[blocknum].glname;
-        if (tex != lasttex)
-        {
-          glBindTexture(GL_TEXTURE_2D, tex);
-          lasttex = tex;
-        }
+        blocknum = level.grid[count][count2];
+
+        if (block[blocknum].animation != 0)
+          if (block[blocknum].animationspeed != 0)
+            blocknum += (game.framenum / block[blocknum].animationspeed) % block[blocknum].animation;
+
+        if (level.gridmod[count][count2] == 1)
+          blocknum = 0;
+
+        if (blocknum >= 240 && blocknum < 248)
+          if (level.gridmod[count][count2] == 2)
+            blocknum += 8;
+
+        if (!editor.active || !editor.showgrid)
+          if (level.foregrid[count][count2] != 0)
+            if (!texture[level.foregrid[count][count2]].isalpha)
+              blocknum = 0;
+
+        if (blocknum != 0)
+          levelbatch_add(blocknum, count2, count);
       }
 
-      for (tile = 0; tile < numtiles; tile++)
-      {
-        int q  = levelbatch_order[first + tile];
-        int gx = (int)levelbatch_x[q];
-        int gy = (int)levelbatch_y[q];
+    levelbatch_flush();
 
-        for (line = 0; line < block[blocknum].numoflines; line++)
-          if (((level.gridflags[gy][gx] >> line) & 1) == 0)
-          {
-            normal[0] = -(block[blocknum].line[line][3] - block[blocknum].line[line][1]);
-            normal[1] = (block[blocknum].line[line][2] - block[blocknum].line[line][0]);
-            normal[2] = 0.0f;
-            normalizevector(normal, normal);
-
-#if defined(GLES)
-            {
-              GLfloat color[] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1};
-              GLfloat quad[]  = {(float)gx + block[blocknum].line[line][0],
-                                (float)gy + block[blocknum].line[line][1],
-                                (float)gx + block[blocknum].line[line][2],
-                                (float)gy + block[blocknum].line[line][3],
-                                (float)gx + block[blocknum].line[line][2] - normal[0] * 0.125f,
-                                (float)gy + block[blocknum].line[line][3] - normal[1] * 0.125f,
-                                (float)gx + block[blocknum].line[line][0] - normal[0] * 0.125f,
-                                (float)gy + block[blocknum].line[line][1] - normal[1] * 0.125f};
-              GLfloat tx[]    = {block[blocknum].line[line][0],
-                              1.0f - block[blocknum].line[line][1],
-                              block[blocknum].line[line][2],
-                              1.0f - block[blocknum].line[line][3],
-                              (block[blocknum].line[line][2] - normal[0] * 0.125f),
-                              1.0f - (block[blocknum].line[line][3] - normal[1] * 0.125f),
-                              (block[blocknum].line[line][0] - normal[0] * 0.125f),
-                              1.0f - (block[blocknum].line[line][1] - normal[1] * 0.125f)};
-
-              /* Atlas: the edge texcoords are in 0..1 of the old 32x32 tile.
-                 Map them into the tile's cell and clamp, which reproduces the
-                 GL_CLAMP_TO_EDGE the old per-tile texture had. */
-              if (levelatlas_ready && blocknum >= 0 && blocknum < 256 && levelatlas_use[blocknum])
-              {
-                int ki;
-                float u0 = levelatlas_uv[blocknum][0];
-                float v0 = levelatlas_uv[blocknum][1];
-                float u1 = levelatlas_uv[blocknum][2];
-                float v1 = levelatlas_uv[blocknum][3];
-
-                for (ki = 0; ki < 4; ki++)
-                {
-                  float uu = u0 + tx[ki * 2] * (u1 - u0);
-                  float vv = v0 + tx[ki * 2 + 1] * (v1 - v0);
-                  if (uu < u0) uu = u0;
-                  if (uu > u1) uu = u1;
-                  if (vv < v0) vv = v0;
-                  if (vv > v1) vv = v1;
-                  tx[ki * 2]     = uu;
-                  tx[ki * 2 + 1] = vv;
-                }
-              }
-
-              vec[0] = (float)gx + block[blocknum].line[line][0];
-              vec[1] = (float)gy + block[blocknum].line[line][1];
-              vec[2] = 0.0f;
-              subtractvectors(vec2, frame.light[lightcount].position, vec);
-              normalizevector(vec3, vec2);
-              scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
-                      / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
-              scalevector(vec2, frame.light[lightcount].color, scale);
-              color[0] = vec2[0];
-              color[1] = vec2[1];
-              color[2] = vec2[2];
-
-              vec[0] = (float)gx + block[blocknum].line[line][2];
-              vec[1] = (float)gy + block[blocknum].line[line][3];
-              vec[2] = 0.0f;
-              subtractvectors(vec2, frame.light[lightcount].position, vec);
-              normalizevector(vec3, vec2);
-              scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
-                      / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
-              scalevector(vec2, frame.light[lightcount].color, scale);
-              color[4] = vec2[0];
-              color[5] = vec2[1];
-              color[6] = vec2[2];
-
-              edgebatch_add(quad, tx, color);
-            }
-#else
-            glBegin(GL_QUADS);
-
-            vec[0] = (float)gx + block[blocknum].line[line][0];
-            vec[1] = (float)gy + block[blocknum].line[line][1];
-            vec[2] = 0.0f;
-            subtractvectors(vec2, frame.light[lightcount].position, vec);
-            normalizevector(vec3, vec2);
-            scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
-                    / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
-            scalevector(vec2, frame.light[lightcount].color, scale);
-            glColor3fv(vec2);
-            glTexCoord2f(block[blocknum].line[line][0], 1.0f - block[blocknum].line[line][1]);
-            glVertex3f(vec[0], vec[1], 0.0f);
-
-            vec[0] = (float)gx + block[blocknum].line[line][2];
-            vec[1] = (float)gy + block[blocknum].line[line][3];
-            vec[2] = 0.0f;
-            subtractvectors(vec2, frame.light[lightcount].position, vec);
-            normalizevector(vec3, vec2);
-            scale = frame.light[lightcount].intensity * dotproduct(vec3, normal)
-                    / (vec2[0] * vec2[0] + vec2[1] * vec2[1]);
-            scalevector(vec2, frame.light[lightcount].color, scale);
-            glColor3fv(vec2);
-            glTexCoord2f(block[blocknum].line[line][2], 1.0f - block[blocknum].line[line][3]);
-            glVertex3f(vec[0], vec[1], 0.0f);
-
-            vec[0] = (float)gx + block[blocknum].line[line][2] - normal[0] * 0.125f;
-            vec[1] = (float)gy + block[blocknum].line[line][3] - normal[1] * 0.125f;
-            glColor3f(0.0f, 0.0f, 0.0f);
-            glTexCoord2f((block[blocknum].line[line][2] - normal[0] * 0.125f),
-                         1.0f - (block[blocknum].line[line][3] - normal[1] * 0.125f));
-            glVertex3f(vec[0], vec[1], 0.0f);
-
-            vec[0] = (float)gx + block[blocknum].line[line][0] - normal[0] * 0.125f;
-            vec[1] = (float)gy + block[blocknum].line[line][1] - normal[1] * 0.125f;
-            glColor3f(0.0f, 0.0f, 0.0f);
-            glTexCoord2f((block[blocknum].line[line][0] - normal[0] * 0.125f),
-                         1.0f - (block[blocknum].line[line][1] - normal[1] * 0.125f));
-            glVertex3f(vec[0], vec[1], 0.0f);
-
-            glEnd();
-#endif
-          }
-      }
-
-#if defined(GLES)
-      edgebatch_flush();
-#endif
-    }
   }
 
   glDisable(GL_STENCIL_TEST);
@@ -1006,7 +937,7 @@ void renderlevelfore(void)
 #else
   glColor3fv(level.ambient[2]);
 #endif
-  levelbatch_begin();
+  levelbatch_begin(AMBIENT, 0);
 
   for (count = view.position[1] - view.zoomy; count <= view.position[1] + view.zoomy; count++)
     if (count >= 0 && count < 256)
@@ -1294,140 +1225,100 @@ float calclight(int lightcount, float position[3], float normal[3])
   return (scale);
 }
 
-void renderparticles(void)
+/* Keep alpha blending in particle order, merging contiguous texture runs. */
+static void particlepass(int second)
 {
-  int count;
-  float vec[3];
-  float alpha;
-  GLuint oldtex = 0;
-
-  for (count = 0; count < numofparticles; count++)
-    if (particle[count].type == 5)
-      if (particle[count].texturenum != 366)
-      {
-        alpha = 1.0f;
-        if (particle[count].timetolive < 50)
-          alpha = (float)particle[count].timetolive / 50.0f;
-        // ptitSeb optimizations for Pandora
-        if (oldtex != texture[particle[count].texturenum].glname)
-        {
-          oldtex = texture[particle[count].texturenum].glname;
-          glBindTexture(GL_TEXTURE_2D, oldtex /*texture[particle[count].texturenum].glname*/);
-        }
 #if defined(GLES)
-        glColor4f(1.0f, 1.0f, 1.0f, alpha);
-        glEnableClientState(GL_VERTEX_ARRAY);
-        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        GLfloat quad[] = {particle[count].position[0] - particle[count].rendersize * 0.5f,
-                          particle[count].position[1] + particle[count].rendersize * 0.5f,
-                          particle[count].position[0] + particle[count].rendersize * 0.5f,
-                          particle[count].position[1] + particle[count].rendersize * 0.5f,
-                          particle[count].position[0] + particle[count].rendersize * 0.5f,
-                          particle[count].position[1] - particle[count].rendersize * 0.5f,
-                          particle[count].position[0] - particle[count].rendersize * 0.5f,
-                          particle[count].position[1] - particle[count].rendersize * 0.5f};
-        GLfloat tx[]   = {0, 0, 1, 0, 1, 1, 0, 1};
-        glVertexPointer(2, GL_FLOAT, 0, quad);
-        glTexCoordPointer(2, GL_FLOAT, 0, tx);
-        glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
-        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-        glDisableClientState(GL_VERTEX_ARRAY);
+  typedef struct { GLfloat x, y, u, v; GLubyte rgba[4]; } ParticleVertex;
+  static ParticleVertex vertices[256 * 6];
+  static const int uv[6][2] = {{0,0}, {1,0}, {1,1}, {0,0}, {1,1}, {0,1}};
+  int used = 0;
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  glVertexPointer(2, GL_FLOAT, sizeof(*vertices), &vertices[0].x);
+  glTexCoordPointer(2, GL_FLOAT, sizeof(*vertices), &vertices[0].u);
+  glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(*vertices), vertices[0].rgba);
 #else
-        glBegin(GL_QUADS);
-
-        glColor4f(1.0f, 1.0f, 1.0f, alpha);
-
-        glTexCoord2f(0.0f, 0.0f);
-        vec[0] = particle[count].position[0] - particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] + particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glTexCoord2f(1.0f, 0.0f);
-        vec[0] = particle[count].position[0] + particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] + particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glTexCoord2f(1.0f, 1.0f);
-        vec[0] = particle[count].position[0] + particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] - particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glTexCoord2f(0.0f, 1.0f);
-        vec[0] = particle[count].position[0] - particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] - particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glEnd();
+  float vec[3];
 #endif
-      }
+  GLuint oldtex = 0;
+  for (int count = 0; count < numofparticles; count++)
+  {
+    if (particle[count].type != 5 || (particle[count].texturenum == 366) != second)
+      continue;
+    float x = particle[count].position[0], y = particle[count].position[1];
+    float half = particle[count].rendersize * 0.5f;
+    if (fabsf(x - view.position[0]) > view.zoomx + fabsf(half) + 1.0f ||
+        fabsf(y - view.position[1]) > view.zoomy + fabsf(half) + 1.0f)
+      continue;
+
+    float alpha = fminf(1.0f, fmaxf(0.0f, particle[count].timetolive / 50.0f));
+    GLuint tex = texture[particle[count].texturenum].glname;
+#if defined(GLES)
+    if (used && (tex != oldtex || used == 256 * 6))
+    {
+      glDrawArrays(GL_TRIANGLES, 0, used);
+      used = 0;
+    }
+#endif
+    if (tex != oldtex)
+    {
+      if (particle[count].texturenum < 256)
+        ensuretiletexture(particle[count].texturenum);
+      glBindTexture(GL_TEXTURE_2D, tex);
+      oldtex = tex;
+    }
+#if defined(GLES)
+    for (int k = 0; k < 6; k++)
+    {
+      int u = uv[k][0], v = uv[k][1];
+      vertices[used++] = (ParticleVertex){x + (u ? half : -half), y + (v ? -half : half),
+                                        u, v, {255,255,255,(GLubyte)(alpha * 255 + 0.5f)}};
+    }
+#else
+    glBegin(GL_QUADS);
+
+    glColor4f(1.0f, 1.0f, 1.0f, alpha);
+
+    glTexCoord2f(0.0f, 0.0f);
+    vec[0] = particle[count].position[0] - particle[count].rendersize * 0.5f;
+    vec[1] = particle[count].position[1] + particle[count].rendersize * 0.5f;
+    glVertex3f(vec[0], vec[1], 0.0f);
+
+    glTexCoord2f(1.0f, 0.0f);
+    vec[0] = particle[count].position[0] + particle[count].rendersize * 0.5f;
+    vec[1] = particle[count].position[1] + particle[count].rendersize * 0.5f;
+    glVertex3f(vec[0], vec[1], 0.0f);
+
+    glTexCoord2f(1.0f, 1.0f);
+    vec[0] = particle[count].position[0] + particle[count].rendersize * 0.5f;
+    vec[1] = particle[count].position[1] - particle[count].rendersize * 0.5f;
+    glVertex3f(vec[0], vec[1], 0.0f);
+
+    glTexCoord2f(0.0f, 1.0f);
+    vec[0] = particle[count].position[0] - particle[count].rendersize * 0.5f;
+    vec[1] = particle[count].position[1] - particle[count].rendersize * 0.5f;
+    glVertex3f(vec[0], vec[1], 0.0f);
+
+    glEnd();
+#endif
+  }
+#if defined(GLES)
+  if (used)
+    glDrawArrays(GL_TRIANGLES, 0, used);
+  glDisableClientState(GL_COLOR_ARRAY);
+  glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+  glDisableClientState(GL_VERTEX_ARRAY);
+#endif
 }
 
-void renderparticles2(void)
+void renderparticles(void) { particlepass(0); }
+void renderparticles2(void) { particlepass(1); }
+
+static int needslighting(int i)
 {
-  int count;
-  float vec[3];
-  float alpha;
-  GLuint oldtex = 0;
-
-  for (count = 0; count < numofparticles; count++)
-    if (particle[count].type == 5)
-      if (particle[count].texturenum == 366)
-      {
-        alpha = 1.0f;
-        if (particle[count].timetolive < 50)
-          alpha = (float)particle[count].timetolive / 50.0f;
-        // ptitSeb optimizations for Pandora
-        if (oldtex != texture[particle[count].texturenum].glname)
-        {
-          oldtex = texture[particle[count].texturenum].glname;
-          glBindTexture(GL_TEXTURE_2D, oldtex /*texture[particle[count].texturenum].glname*/);
-        }
-#if defined(GLES)
-        glColor4f(1.0f, 1.0f, 1.0f, alpha);
-        glEnableClientState(GL_VERTEX_ARRAY);
-        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        GLfloat quad[] = {particle[count].position[0] - particle[count].rendersize * 0.5f,
-                          particle[count].position[1] + particle[count].rendersize * 0.5f,
-                          particle[count].position[0] + particle[count].rendersize * 0.5f,
-                          particle[count].position[1] + particle[count].rendersize * 0.5f,
-                          particle[count].position[0] + particle[count].rendersize * 0.5f,
-                          particle[count].position[1] - particle[count].rendersize * 0.5f,
-                          particle[count].position[0] - particle[count].rendersize * 0.5f,
-                          particle[count].position[1] - particle[count].rendersize * 0.5f};
-        GLfloat tx[]   = {0, 0, 1, 0, 1, 1, 0, 1};
-        glVertexPointer(2, GL_FLOAT, 0, quad);
-        glTexCoordPointer(2, GL_FLOAT, 0, tx);
-        glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
-        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-        glDisableClientState(GL_VERTEX_ARRAY);
-#else
-        glBegin(GL_QUADS);
-
-        glColor4f(1.0f, 1.0f, 1.0f, alpha);
-
-        glTexCoord2f(0.0f, 0.0f);
-        vec[0] = particle[count].position[0] - particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] + particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glTexCoord2f(1.0f, 0.0f);
-        vec[0] = particle[count].position[0] + particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] + particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glTexCoord2f(1.0f, 1.0f);
-        vec[0] = particle[count].position[0] + particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] - particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glTexCoord2f(0.0f, 1.0f);
-        vec[0] = particle[count].position[0] - particle[count].rendersize * 0.5f;
-        vec[1] = particle[count].position[1] - particle[count].rendersize * 0.5f;
-        glVertex3f(vec[0], vec[1], 0.0f);
-
-        glEnd();
-#endif
-      }
+  return lighting_enabled && frame.numoflights && objectrender[i].lightflags;
 }
 
 void renderobjects(void)
@@ -1439,8 +1330,6 @@ void renderobjects(void)
   int index_colorB = -1;
   int index_vtxC   = -1;
   int index_texC   = -1;
-  int index_vtxD   = -1;
-  int index_texD   = -1;
   int index_lightD = -1;
   int index_vtxE   = -1;
   int index_texE   = -1;
@@ -1640,6 +1529,8 @@ void renderobjects(void)
 
         glDisable(GL_TEXTURE_2D);
 
+        float shade = objectrender[count].objectnum == 0 ? 0.5f : 0.25f;
+        glColor4f(shade, shade, shade, 0.5f);
 #if defined(GLES)
         /* Outline segments batched into one draw below (was 32 tiny draws). */
         GLfloat vtxline[32 * 6];
@@ -1658,11 +1549,6 @@ void renderobjects(void)
 #else
           glBegin(GL_LINES);
 #endif
-
-          if (objectrender[count].objectnum == 0)
-            glColor4f(0.5f, 0.5f, 0.5f, 0.5f);
-          else
-            glColor4f(0.25f, 0.25f, 0.25f, 0.5f);
 
 #if defined(GLES)
 #else
@@ -1689,11 +1575,6 @@ void renderobjects(void)
 #else
             glBegin(GL_LINES);
 #endif
-            if (objectrender[count].objectnum == 0)
-              glColor4f(0.5f, 0.5f, 0.5f, 0.5f);
-            else
-              glColor4f(0.25f, 0.25f, 0.25f, 0.5f);
-
             normal[0] = objectrender[count].vertex[count2][1] - objectrender[count].vertex[((count2 + 1) & 31)][1];
             normal[1] = objectrender[count].vertex[((count2 + 1) & 31)][0] - objectrender[count].vertex[count2][0];
             normal[2] = 0.0f;
@@ -1856,6 +1737,8 @@ void renderobjects(void)
     }
     else
     {
+      if (objectrender[count].texturenum < 256)
+        ensuretiletexture(objectrender[count].texturenum);
 #if defined(GISH_INSTRUMENT)
       OBJ_DRAW_MARK(8, glBindTexture(GL_TEXTURE_2D, texture[objectrender[count].texturenum].glname));
 #else
@@ -1864,10 +1747,22 @@ void renderobjects(void)
       OBJ_TEXBIND(texture[objectrender[count].texturenum].glname);
 
 #if defined(GLES)
+      /* Lit links need their additive passes before the next link. Warp
+         Zone 2 also draws a line between links. Only merge ambient runs. */
+      int last = count;
+      int tris = objectrender[count].numoftris;
+      if (objectrender[count].type == 32 && game.oldschool != 2 && !needslighting(count))
+        while (last + 1 < numofobjectrenders && last - count < 63 &&
+               objectrender[last + 1].type == 32 && !needslighting(last + 1) &&
+               objectrender[last + 1].texturenum == objectrender[count].texturenum &&
+               objectrender[last + 1].alpha == objectrender[count].alpha)
+          tris += objectrender[++last].numoftris;
+      if (tris <= 0)
+        continue;
       index_vtxC = -1;
       index_texC = -1;
-      GLfloat vtxC[objectrender[count].numoftris * 9];
-      GLfloat texC[objectrender[count].numoftris * 6];
+      GLfloat vtxC[tris * 9];
+      GLfloat texC[tris * 6];
       glEnableClientState(GL_VERTEX_ARRAY);
       glEnableClientState(GL_TEXTURE_COORD_ARRAY);
 #else
@@ -1887,41 +1782,40 @@ void renderobjects(void)
 #endif
         }
 
+#if defined(GLES)
+      for (int item = count; item <= last; item++)
+        for (int t = 0; t < objectrender[item].numoftris; t++)
+          for (int k = 0; k < 3; k++)
+          {
+            int vi = objectrender[item].tri[t][k];
+            texC[++index_texC] = objectrender[item].texcoord[vi][0];
+            texC[++index_texC] = objectrender[item].texcoord[vi][1];
+            for (int axis = 0; axis < 3; axis++)
+              vtxC[++index_vtxC] = objectrender[item].vertex[vi][axis];
+          }
+#if defined(GISH_INSTRUMENT)
+      perf_obj_objs += last - count;
+#endif
+      count = last;
+#else
       for (count2 = 0; count2 < objectrender[count].numoftris; count2++)
       {
-#if defined(GLES)
-        texC[++index_texC] = objectrender[count].texcoord[objectrender[count].tri[count2][0]][0];
-        texC[++index_texC] = objectrender[count].texcoord[objectrender[count].tri[count2][0]][1];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][0]][0];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][0]][1];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][0]][2];
-        texC[++index_texC] = objectrender[count].texcoord[objectrender[count].tri[count2][1]][0];
-        texC[++index_texC] = objectrender[count].texcoord[objectrender[count].tri[count2][1]][1];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][1]][0];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][1]][1];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][1]][2];
-        texC[++index_texC] = objectrender[count].texcoord[objectrender[count].tri[count2][2]][0];
-        texC[++index_texC] = objectrender[count].texcoord[objectrender[count].tri[count2][2]][1];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][2]][0];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][2]][1];
-        vtxC[++index_vtxC] = objectrender[count].vertex[objectrender[count].tri[count2][2]][2];
-#else
         glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][0]]);
         glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][0]]);
         glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][1]]);
         glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][1]]);
         glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][2]]);
         glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][2]]);
-#endif
       }
+#endif
 #if defined(GLES)
       glVertexPointer(3, GL_FLOAT, 0, vtxC);
       glTexCoordPointer(2, GL_FLOAT, 0, texC);
 #if defined(GISH_INSTRUMENT)
-      OBJ_DRAW_MARK(6, glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3));
+      OBJ_DRAW_MARK(6, glDrawArrays(GL_TRIANGLES, 0, tris * 3));
       perf_obj_basedraws++;
 #else
-      glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3);
+      glDrawArrays(GL_TRIANGLES, 0, tris * 3);
 #endif
       glDisableClientState(GL_TEXTURE_COORD_ARRAY);
       glDisableClientState(GL_VERTEX_ARRAY);
@@ -1932,331 +1826,302 @@ void renderobjects(void)
       OBJ_MARK(1);
 #endif
 
-      glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-      glEnable(GL_STENCIL_TEST);
-
-      /* Unit 1 carries the light gradient: one texture for every light, bound
-         once per frame in renderobjects(), so it only has to be enabled once
-         here instead of once per light. */
-      glActiveTextureARB(GL_TEXTURE1_ARB);
-      glEnable(GL_TEXTURE_2D);
-      glActiveTextureARB(GL_TEXTURE0_ARB);
-
-      /* chunks (type 2/10) keep their edge-quad path, everything else uses the
-         triangle body path */
-      int bodyD = (objectrender[count].type != 2 && objectrender[count].type != 10);
-
-#if defined(GLES)
-      /* Body geometry and its unit 0 texcoords do not depend on which light is
-         being applied, so build them once per object instead of once per light.
-         Only the unit 1 gradient changes per light - and object bodies never
-         had one at all: it used to be left to setuplighttexcoord(), which only
-         writes immediate-mode state and is ignored on GLES. */
-      int trisD = objectrender[count].numoftris;
-      int v;
-
-      if (trisD < 1)
-        trisD = 1;
-      GLfloat vtxD[trisD * 9];
-      GLfloat texD[trisD * 6];
-      GLfloat lightD[trisD * 6];
-
-      if (bodyD)
+      if (needslighting(count))
       {
-        index_vtxD = -1;
-        index_texD = -1;
-        for (count2 = 0; count2 < objectrender[count].numoftris; count2++)
-          for (v = 0; v < 3; v++)
-          {
-            int vi = objectrender[count].tri[count2][v];
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glEnable(GL_STENCIL_TEST);
 
-            texD[++index_texD] = objectrender[count].texcoord[vi][0];
-            texD[++index_texD] = objectrender[count].texcoord[vi][1];
-            vtxD[++index_vtxD] = objectrender[count].vertex[vi][0];
-            vtxD[++index_vtxD] = objectrender[count].vertex[vi][1];
-            vtxD[++index_vtxD] = objectrender[count].vertex[vi][2];
-          }
-      }
-#endif
+        /* Unit 1 carries the light gradient: one texture for every light, bound
+           once per frame in renderobjects(), so it only has to be enabled once
+           here instead of once per light. */
+        glActiveTextureARB(GL_TEXTURE1_ARB);
+        glEnable(GL_TEXTURE_2D);
+        glActiveTextureARB(GL_TEXTURE0_ARB);
+
+        /* chunks (type 2/10) keep their edge-quad path, everything else uses the
+           triangle body path */
+        int bodyD = (objectrender[count].type != 2 && objectrender[count].type != 10);
 
 #if defined(GLES)
-      /* The client arrays are enabled once per object and only re-pointed per
-         light: an enable/disable pair costs eight driver calls per light, and a
-         busy scene (80 debris objects, 2 lights) issues ~160 light draws.  The
-         colour array is only used by the edge path. */
-      glEnableClientState(GL_VERTEX_ARRAY);
-      glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-      glClientActiveTexture(GL_TEXTURE1);
-      glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-      glClientActiveTexture(GL_TEXTURE0);
-      if (!bodyD)
-        glEnableClientState(GL_COLOR_ARRAY);
+        /* The ambient positions and UVs are unchanged across lights. */
+        GLfloat lightD[tris * 6];
+        int v;
+        /* The client arrays are enabled once per object and only re-pointed per
+           light: an enable/disable pair costs eight driver calls per light, and a
+           busy scene (80 debris objects, 2 lights) issues ~160 light draws.  The
+           colour array is only used by the edge path. */
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glClientActiveTexture(GL_TEXTURE1);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glClientActiveTexture(GL_TEXTURE0);
+        if (!bodyD)
+          glEnableClientState(GL_COLOR_ARRAY);
 #endif
 #if defined(GISH_INSTRUMENT)
-      OBJ_MARK(2);
+        OBJ_MARK(2);
 #endif
 
-      for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
-        if (((objectrender[count].lightflags >> lightcount) & 1) == 1)
-        {
-          /* With lighting switched off, setupframelighting_fix_cave6_boss()
-             only counts lights so the boss stays killable - position, colour
-             and intensity are left at zero.  Zero intensity has no falloff
-             radius, so the light gradient collapses onto its brightest texel
-             and each of up to eight additive passes washes out the translucent
-             boss.  A light with no intensity lights nothing: skip its pass
-             instead of drawing it black. */
-          if (!lighting_enabled || frame.light[lightcount].intensity == 0.0f)
-            continue;
-
-          glStencilMask((1 << lightcount));
-          glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
-          glStencilFunc(GL_NOTEQUAL, (1 << lightcount), (1 << lightcount));
-
-          if (bodyD)
+        for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
+          if (((objectrender[count].lightflags >> lightcount) & 1) == 1)
           {
-#if defined(GLES)
-            float lscaleD = (frame.light[lightcount].intensity != 0.0f)
-                                ? 1.0f / frame.light[lightcount].intensity
-                                : 0.0f;
+            /* With lighting switched off, setupframelighting_fix_cave6_boss()
+               only counts lights so the boss stays killable - position, colour
+               and intensity are left at zero.  Zero intensity has no falloff
+               radius, so the light gradient collapses onto its brightest texel
+               and each of up to eight additive passes washes out the translucent
+               boss.  A light with no intensity lights nothing: skip its pass
+               instead of drawing it black. */
+            if (!lighting_enabled || frame.light[lightcount].intensity == 0.0f)
+              continue;
 
-            index_lightD = -1;
-            for (v = 0; v <= index_vtxD; v += 3)
+            glStencilMask((1 << lightcount));
+            glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+            glStencilFunc(GL_NOTEQUAL, (1 << lightcount), (1 << lightcount));
+
+            if (bodyD)
             {
-              lightD[++index_lightD]
-                  = (vtxD[v + 0] - frame.light[lightcount].position[0]) * lscaleD + 0.5f;
-              lightD[++index_lightD]
-                  = (vtxD[v + 1] - frame.light[lightcount].position[1]) * lscaleD + 0.5f;
-            }
-
-            glColor4f(level.ambient[1][0], level.ambient[1][1], level.ambient[1][2], objectrender[count].alpha);
-
-            glClientActiveTexture(GL_TEXTURE1);
-            glTexCoordPointer(2, GL_FLOAT, 0, lightD);
-            glClientActiveTexture(GL_TEXTURE0);
-            glVertexPointer(3, GL_FLOAT, 0, vtxD);
-            glTexCoordPointer(2, GL_FLOAT, 0, texD);
-#if defined(GISH_INSTRUMENT)
-            OBJ_DRAW_MARK(5, glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3));
-            perf_obj_lightbody++;
-#else
-            glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numoftris * 3);
-#endif
-#else
-            glBegin(GL_TRIANGLES);
-            glColor4f(level.ambient[1][0], level.ambient[1][1], level.ambient[1][2], objectrender[count].alpha);
-
-            for (count2 = 0; count2 < objectrender[count].numoftris; count2++)
-            {
-              glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][0]]);
-              setuplighttexcoord(lightcount, objectrender[count].vertex[objectrender[count].tri[count2][0]]);
-              glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][0]]);
-
-              glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][1]]);
-              setuplighttexcoord(lightcount, objectrender[count].vertex[objectrender[count].tri[count2][1]]);
-              glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][1]]);
-
-              glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][2]]);
-              setuplighttexcoord(lightcount, objectrender[count].vertex[objectrender[count].tri[count2][2]]);
-              glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][2]]);
-            }
-
-            glEnd();
-#endif
-          }
-          else
-          {
 #if defined(GLES)
-            index_vtxE   = -1;
-            index_texE   = -1;
-            index_colorE = -1;
-            /* sized from numofedges, not numoftris: the loop below writes four
-               vertices per edge, so the old numoftris-based sizes overflowed
-               the stack (2 tris = 8 vertices' worth of space, 16 written) */
-            GLfloat vtxE[objectrender[count].numofedges * 12];
-            GLfloat texE[objectrender[count].numofedges * 8];
-            GLfloat colorE[objectrender[count].numofedges * 16];
-#else
-            glBegin(GL_QUADS);
-#endif
-            for (count2 = 0; count2 < objectrender[count].numofedges; count2++)
-            {
-              subtractvectors(vec2, frame.light[lightcount].position, objectrender[count].edgevertex[count2][0]);
-              scalevector(vec, frame.light[lightcount].color, dotproduct(vec2, objectrender[count].edgenormal[count2]));
-#if defined(GLES)
-              colorE[++index_colorE] = vec[0];
-              colorE[++index_colorE] = vec[1];
-              colorE[++index_colorE] = vec[2];
-              colorE[++index_colorE] = objectrender[count].alpha;
-#else
-              glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
-#endif
+              float lscaleD = (frame.light[lightcount].intensity != 0.0f)
+                                  ? 1.0f / frame.light[lightcount].intensity
+                                  : 0.0f;
 
-              setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][0]);
-#if defined(GLES)
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][0][0];
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][0][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][0][0];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][0][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][0][2];
-#else
-              glTexCoord2fv(objectrender[count].edgetexcoord[count2][0]);
-              glVertex3fv(objectrender[count].edgevertex[count2][0]);
-#endif
+              index_lightD = -1;
+              for (v = 0; v <= index_vtxC; v += 3)
+              {
+                lightD[++index_lightD]
+                    = (vtxC[v + 0] - frame.light[lightcount].position[0]) * lscaleD + 0.5f;
+                lightD[++index_lightD]
+                    = (vtxC[v + 1] - frame.light[lightcount].position[1]) * lscaleD + 0.5f;
+              }
 
-              subtractvectors(vec2, frame.light[lightcount].position, objectrender[count].edgevertex[count2][1]);
-              scalevector(vec, frame.light[lightcount].color, dotproduct(vec2, objectrender[count].edgenormal[count2]));
-#if defined(GLES)
-              colorE[++index_colorE] = vec[0];
-              colorE[++index_colorE] = vec[1];
-              colorE[++index_colorE] = vec[2];
-              colorE[++index_colorE] = objectrender[count].alpha;
-#else
-              glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
-#endif
-
-              setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][1]);
-#if defined(GLES)
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][1][0];
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][1][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][1][0];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][1][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][1][2];
-#else
-              glTexCoord2fv(objectrender[count].edgetexcoord[count2][1]);
-              glVertex3fv(objectrender[count].edgevertex[count2][1]);
-#endif
-              zerovector(vec);
-#if defined(GLES)
-              colorE[++index_colorE] = vec[0];
-              colorE[++index_colorE] = vec[1];
-              colorE[++index_colorE] = vec[2];
-              colorE[++index_colorE] = objectrender[count].alpha;
-#else
-              glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
-#endif
-
-              setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][2]);
-#if defined(GLES)
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][2][0];
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][2][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][2][0];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][2][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][2][2];
-#else
-              glTexCoord2fv(objectrender[count].edgetexcoord[count2][2]);
-              glVertex3fv(objectrender[count].edgevertex[count2][2]);
-#endif
-              zerovector(vec);
-#if defined(GLES)
-              colorE[++index_colorE] = vec[0];
-              colorE[++index_colorE] = vec[1];
-              colorE[++index_colorE] = vec[2];
-              colorE[++index_colorE] = objectrender[count].alpha;
-#else
-              glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
-#endif
-
-              setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][3]);
-#if defined(GLES)
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][3][0];
-              texE[++index_texE] = objectrender[count].edgetexcoord[count2][3][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][3][0];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][3][1];
-              vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][3][2];
-#else
-              glTexCoord2fv(objectrender[count].edgetexcoord[count2][3]);
-              glVertex3fv(objectrender[count].edgevertex[count2][3]);
-#endif
-            }
-#if defined(GLES)
-            {
-              /* These objects carry four SEPARATE quads, but the old code drew
-                 all of them as one GL_TRIANGLE_FAN - a fan joins vertex 0 to
-                 every later vertex, which threw long diagonal light streaks
-                 across the object and everything behind it.  Expand each quad
-                 to two triangles instead.
-
-                 The light gradient (texture unit 1) also never got texcoords
-                 here: setuplighttexcoord() only sets immediate-mode state,
-                 which GLES ignores, so it is filled in below the same way. */
-              int   edges = objectrender[count].numofedges;
-              int   edge, k;
-              float lscale;
-              const int quadindex[6] = {0, 1, 2, 0, 2, 3};
-              if (edges < 1)
-                edges = 1;
-              GLfloat vtxT[edges * 18];
-              GLfloat texT[edges * 12];
-              GLfloat lightT[edges * 12];
-              GLfloat colorT[edges * 24];
-
-              lscale = (frame.light[lightcount].intensity != 0.0f)
-                           ? 1.0f / frame.light[lightcount].intensity
-                           : 0.0f;
-
-              for (edge = 0; edge < objectrender[count].numofedges; edge++)
-                for (k = 0; k < 6; k++)
-                {
-                  int src = edge * 4 + quadindex[k];
-                  int dst = edge * 6 + k;
-
-                  vtxT[dst * 3 + 0]   = vtxE[src * 3 + 0];
-                  vtxT[dst * 3 + 1]   = vtxE[src * 3 + 1];
-                  vtxT[dst * 3 + 2]   = vtxE[src * 3 + 2];
-                  texT[dst * 2 + 0]   = texE[src * 2 + 0];
-                  texT[dst * 2 + 1]   = texE[src * 2 + 1];
-                  colorT[dst * 4 + 0] = colorE[src * 4 + 0];
-                  colorT[dst * 4 + 1] = colorE[src * 4 + 1];
-                  colorT[dst * 4 + 2] = colorE[src * 4 + 2];
-                  colorT[dst * 4 + 3] = colorE[src * 4 + 3];
-                  lightT[dst * 2 + 0]
-                      = (vtxE[src * 3 + 0] - frame.light[lightcount].position[0]) * lscale + 0.5f;
-                  lightT[dst * 2 + 1]
-                      = (vtxE[src * 3 + 1] - frame.light[lightcount].position[1]) * lscale + 0.5f;
-                }
+              glColor4f(level.ambient[1][0], level.ambient[1][1], level.ambient[1][2], objectrender[count].alpha);
 
               glClientActiveTexture(GL_TEXTURE1);
-              glTexCoordPointer(2, GL_FLOAT, 0, lightT);
+              glTexCoordPointer(2, GL_FLOAT, 0, lightD);
               glClientActiveTexture(GL_TEXTURE0);
-              glTexCoordPointer(2, GL_FLOAT, 0, texT);
-              glColorPointer(4, GL_FLOAT, 0, colorT);
-              glVertexPointer(3, GL_FLOAT, 0, vtxT);
+              glVertexPointer(3, GL_FLOAT, 0, vtxC);
+              glTexCoordPointer(2, GL_FLOAT, 0, texC);
 #if defined(GISH_INSTRUMENT)
-              OBJ_DRAW_MARK(5, glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numofedges * 6));
-              perf_obj_lightedge++;
+              OBJ_DRAW_MARK(5, glDrawArrays(GL_TRIANGLES, 0, tris * 3));
+              perf_obj_lightbody++;
 #else
-              glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numofedges * 6);
+              glDrawArrays(GL_TRIANGLES, 0, tris * 3);
+#endif
+#else
+              glBegin(GL_TRIANGLES);
+              glColor4f(level.ambient[1][0], level.ambient[1][1], level.ambient[1][2], objectrender[count].alpha);
+
+              for (count2 = 0; count2 < objectrender[count].numoftris; count2++)
+              {
+                glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][0]]);
+                setuplighttexcoord(lightcount, objectrender[count].vertex[objectrender[count].tri[count2][0]]);
+                glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][0]]);
+
+                glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][1]]);
+                setuplighttexcoord(lightcount, objectrender[count].vertex[objectrender[count].tri[count2][1]]);
+                glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][1]]);
+
+                glTexCoord2fv(objectrender[count].texcoord[objectrender[count].tri[count2][2]]);
+                setuplighttexcoord(lightcount, objectrender[count].vertex[objectrender[count].tri[count2][2]]);
+                glVertex3fv(objectrender[count].vertex[objectrender[count].tri[count2][2]]);
+              }
+
+              glEnd();
 #endif
             }
+            else
+            {
+#if defined(GLES)
+              if (objectrender[count].numofedges <= 0)
+                continue;
+              index_vtxE   = -1;
+              index_texE   = -1;
+              index_colorE = -1;
+              /* sized from numofedges, not numoftris: the loop below writes four
+                 vertices per edge, so the old numoftris-based sizes overflowed
+                 the stack (2 tris = 8 vertices' worth of space, 16 written) */
+              GLfloat vtxE[objectrender[count].numofedges * 12];
+              GLfloat texE[objectrender[count].numofedges * 8];
+              GLfloat colorE[objectrender[count].numofedges * 16];
 #else
-            glEnd();
+              glBegin(GL_QUADS);
 #endif
-          }
+              for (count2 = 0; count2 < objectrender[count].numofedges; count2++)
+              {
+                subtractvectors(vec2, frame.light[lightcount].position, objectrender[count].edgevertex[count2][0]);
+                scalevector(vec, frame.light[lightcount].color, dotproduct(vec2, objectrender[count].edgenormal[count2]));
+#if defined(GLES)
+                colorE[++index_colorE] = vec[0];
+                colorE[++index_colorE] = vec[1];
+                colorE[++index_colorE] = vec[2];
+                colorE[++index_colorE] = objectrender[count].alpha;
+#else
+                glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
+                setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][0]);
+#endif
+#if defined(GLES)
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][0][0];
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][0][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][0][0];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][0][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][0][2];
+#else
+                glTexCoord2fv(objectrender[count].edgetexcoord[count2][0]);
+                glVertex3fv(objectrender[count].edgevertex[count2][0]);
+#endif
 
-        }
+                subtractvectors(vec2, frame.light[lightcount].position, objectrender[count].edgevertex[count2][1]);
+                scalevector(vec, frame.light[lightcount].color, dotproduct(vec2, objectrender[count].edgenormal[count2]));
+#if defined(GLES)
+                colorE[++index_colorE] = vec[0];
+                colorE[++index_colorE] = vec[1];
+                colorE[++index_colorE] = vec[2];
+                colorE[++index_colorE] = objectrender[count].alpha;
+#else
+                glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
+                setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][1]);
+#endif
+#if defined(GLES)
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][1][0];
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][1][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][1][0];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][1][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][1][2];
+#else
+                glTexCoord2fv(objectrender[count].edgetexcoord[count2][1]);
+                glVertex3fv(objectrender[count].edgevertex[count2][1]);
+#endif
+                zerovector(vec);
+#if defined(GLES)
+                colorE[++index_colorE] = vec[0];
+                colorE[++index_colorE] = vec[1];
+                colorE[++index_colorE] = vec[2];
+                colorE[++index_colorE] = objectrender[count].alpha;
+#else
+                glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
+                setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][2]);
+#endif
+#if defined(GLES)
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][2][0];
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][2][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][2][0];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][2][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][2][2];
+#else
+                glTexCoord2fv(objectrender[count].edgetexcoord[count2][2]);
+                glVertex3fv(objectrender[count].edgevertex[count2][2]);
+#endif
+                zerovector(vec);
+#if defined(GLES)
+                colorE[++index_colorE] = vec[0];
+                colorE[++index_colorE] = vec[1];
+                colorE[++index_colorE] = vec[2];
+                colorE[++index_colorE] = objectrender[count].alpha;
+#else
+                glColor4f(vec[0], vec[1], vec[2], objectrender[count].alpha);
+                setuplighttexcoord(lightcount, objectrender[count].edgevertex[count2][3]);
+#endif
+#if defined(GLES)
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][3][0];
+                texE[++index_texE] = objectrender[count].edgetexcoord[count2][3][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][3][0];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][3][1];
+                vtxE[++index_vtxE] = objectrender[count].edgevertex[count2][3][2];
+#else
+                glTexCoord2fv(objectrender[count].edgetexcoord[count2][3]);
+                glVertex3fv(objectrender[count].edgevertex[count2][3]);
+#endif
+              }
+#if defined(GLES)
+              {
+                /* These objects carry four SEPARATE quads, but the old code drew
+                   all of them as one GL_TRIANGLE_FAN - a fan joins vertex 0 to
+                   every later vertex, which threw long diagonal light streaks
+                   across the object and everything behind it.  Expand each quad
+                   to two triangles instead.
+
+                   The light gradient (texture unit 1) also never got texcoords
+                   here: setuplighttexcoord() only sets immediate-mode state,
+                   which GLES ignores, so it is filled in below the same way. */
+                int   edges = objectrender[count].numofedges;
+                int   edge, k;
+                float lscale;
+                const int quadindex[6] = {0, 1, 2, 0, 2, 3};
+                if (edges < 1)
+                  edges = 1;
+                GLfloat vtxT[edges * 18];
+                GLfloat texT[edges * 12];
+                GLfloat lightT[edges * 12];
+                GLfloat colorT[edges * 24];
+
+                lscale = (frame.light[lightcount].intensity != 0.0f)
+                             ? 1.0f / frame.light[lightcount].intensity
+                             : 0.0f;
+
+                for (edge = 0; edge < objectrender[count].numofedges; edge++)
+                  for (k = 0; k < 6; k++)
+                  {
+                    int src = edge * 4 + quadindex[k];
+                    int dst = edge * 6 + k;
+
+                    vtxT[dst * 3 + 0]   = vtxE[src * 3 + 0];
+                    vtxT[dst * 3 + 1]   = vtxE[src * 3 + 1];
+                    vtxT[dst * 3 + 2]   = vtxE[src * 3 + 2];
+                    texT[dst * 2 + 0]   = texE[src * 2 + 0];
+                    texT[dst * 2 + 1]   = texE[src * 2 + 1];
+                    colorT[dst * 4 + 0] = colorE[src * 4 + 0];
+                    colorT[dst * 4 + 1] = colorE[src * 4 + 1];
+                    colorT[dst * 4 + 2] = colorE[src * 4 + 2];
+                    colorT[dst * 4 + 3] = colorE[src * 4 + 3];
+                    lightT[dst * 2 + 0]
+                        = (vtxE[src * 3 + 0] - frame.light[lightcount].position[0]) * lscale + 0.5f;
+                    lightT[dst * 2 + 1]
+                        = (vtxE[src * 3 + 1] - frame.light[lightcount].position[1]) * lscale + 0.5f;
+                  }
+
+                glClientActiveTexture(GL_TEXTURE1);
+                glTexCoordPointer(2, GL_FLOAT, 0, lightT);
+                glClientActiveTexture(GL_TEXTURE0);
+                glTexCoordPointer(2, GL_FLOAT, 0, texT);
+                glColorPointer(4, GL_FLOAT, 0, colorT);
+                glVertexPointer(3, GL_FLOAT, 0, vtxT);
 #if defined(GISH_INSTRUMENT)
-      OBJ_MARK(3);
+                OBJ_DRAW_MARK(5, glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numofedges * 6));
+                perf_obj_lightedge++;
+#else
+                glDrawArrays(GL_TRIANGLES, 0, objectrender[count].numofedges * 6);
+#endif
+              }
+#else
+              glEnd();
+#endif
+            }
+
+          }
+#if defined(GISH_INSTRUMENT)
+        OBJ_MARK(3);
 #endif
 
 #if defined(GLES)
-      /* client arrays back off for the passes that follow */
-      glDisableClientState(GL_VERTEX_ARRAY);
-      glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-      glClientActiveTexture(GL_TEXTURE1);
-      glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-      glClientActiveTexture(GL_TEXTURE0);
-      if (!bodyD)
-        glDisableClientState(GL_COLOR_ARRAY);
+        /* client arrays back off for the passes that follow */
+        glDisableClientState(GL_VERTEX_ARRAY);
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glClientActiveTexture(GL_TEXTURE1);
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glClientActiveTexture(GL_TEXTURE0);
+        if (!bodyD)
+          glDisableClientState(GL_COLOR_ARRAY);
 #endif
 
-      /* unit 1 off again for the normally blended passes that follow */
-      glActiveTextureARB(GL_TEXTURE1_ARB);
-      glDisable(GL_TEXTURE_2D);
-      glActiveTextureARB(GL_TEXTURE0_ARB);
+        /* unit 1 off again for the normally blended passes that follow */
+        glActiveTextureARB(GL_TEXTURE1_ARB);
+        glDisable(GL_TEXTURE_2D);
+        glActiveTextureARB(GL_TEXTURE0_ARB);
 
-      glDisable(GL_STENCIL_TEST);
-      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDisable(GL_STENCIL_TEST);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      }
 
       if (game.oldschool == 2)
         if (objectrender[count].type == 32)

@@ -340,7 +340,7 @@ void rendershadows(void)
 {
   int count, count2, count3;
   int lightcount;
-  int lightrange;
+  float lightrange;
   int blocknum;
   float vec[3], vec2[3], vec3[3];
   float normal[3];
@@ -358,105 +358,119 @@ void rendershadows(void)
     glStencilOp(GL_KEEP, GL_REPLACE, GL_REPLACE);
     glStencilFunc(GL_ALWAYS, (1 << lightcount), (1 << lightcount));
 
-    for (count = view.position[1] - (view.zoomy + lightrange); count <= view.position[1] + (view.zoomy + lightrange);
-         count++)
-      if (count >= 0 && count < 256)
-        for (count2 = view.position[0] - (view.zoomx + lightrange);
-             count2 <= view.position[0] + (view.zoomx + lightrange); count2++)
-          if (count2 >= 0 && count2 < 256)
+    /* A caster can sit off screen between the light and a visible
+       receiver. Intersect the light box with the hull of light and view. */
+    const float *pos = frame.light[lightcount].position;
+    float xmin = fmaxf(pos[0] - lightrange, fminf(pos[0], view.position[0] - view.zoomx));
+    float xmax = fminf(pos[0] + lightrange, fmaxf(pos[0], view.position[0] + view.zoomx));
+    float ymin = fmaxf(pos[1] - lightrange, fminf(pos[1], view.position[1] - view.zoomy));
+    float ymax = fminf(pos[1] + lightrange, fmaxf(pos[1], view.position[1] + view.zoomy));
+    int x0 = fmaxf(0, floorf(xmin - 1)), x1 = fminf(255, ceilf(xmax));
+    int y0 = fmaxf(0, floorf(ymin - 1)), y1 = fminf(255, ceilf(ymax));
+    for (count = y0; count <= y1; count++)
+      for (count2 = x0; count2 <= x1; count2++)
+        {
+          blocknum = level.grid[count][count2];
+          if (level.gridmod[count][count2] != 0)
+            blocknum = 0;
+
+          if (blocknum != 0)
           {
-            blocknum = level.grid[count][count2];
-            if (level.gridmod[count][count2] != 0)
-              blocknum = 0;
+            for (count3 = 0; count3 < block[blocknum].numoflines; count3++)
+              if (((level.gridflags[count][count2] >> count3) & 1) == 0)
+              {
+                normal[0] = -(block[blocknum].line[count3][3] - block[blocknum].line[count3][1]);
+                normal[1] = (block[blocknum].line[count3][2] - block[blocknum].line[count3][0]);
+                normal[2] = 0.0f;
+                normalizevector(normal, normal);
 
-            if (blocknum != 0)
-            {
-              for (count3 = 0; count3 < block[blocknum].numoflines; count3++)
-                if (((level.gridflags[count][count2] >> count3) & 1) == 0)
+                vec[0] = (float)count2 + block[blocknum].line[count3][0];
+                vec[1] = (float)count + block[blocknum].line[count3][1];
+                vec[2] = 0.0f;
+                subtractvectors(vec2, frame.light[lightcount].position, vec);
+                if (dotproduct(vec2, normal) < 0.0f)
                 {
-                  normal[0] = -(block[blocknum].line[count3][3] - block[blocknum].line[count3][1]);
-                  normal[1] = (block[blocknum].line[count3][2] - block[blocknum].line[count3][0]);
-                  normal[2] = 0.0f;
-                  normalizevector(normal, normal);
+                  vec[0] = (float)count2 + block[blocknum].line[count3][2];
+                  vec[1] = (float)count + block[blocknum].line[count3][3];
+                  vec[2] = 0.0f;
+                  subtractvectors(vec3, frame.light[lightcount].position, vec);
 
+                  normalizevector(vec2, vec2);
+                  normalizevector(vec3, vec3);
+
+#if defined(GLES)
+                  GLfloat quad[12];
+#else
+                  glBegin(GL_QUADS);
+#endif
                   vec[0] = (float)count2 + block[blocknum].line[count3][0];
                   vec[1] = (float)count + block[blocknum].line[count3][1];
                   vec[2] = 0.0f;
-                  subtractvectors(vec2, frame.light[lightcount].position, vec);
-                  if (dotproduct(vec2, normal) < 0.0f)
-                  {
-                    vec[0] = (float)count2 + block[blocknum].line[count3][2];
-                    vec[1] = (float)count + block[blocknum].line[count3][3];
-                    vec[2] = 0.0f;
-                    subtractvectors(vec3, frame.light[lightcount].position, vec);
-
-                    normalizevector(vec2, vec2);
-                    normalizevector(vec3, vec3);
-
 #if defined(GLES)
-                    glEnableClientState(GL_VERTEX_ARRAY);
-                    GLfloat quad[12];
+                  quad[0] = vec[0];
+                  quad[1] = vec[1];
+                  quad[2] = vec[2];
 #else
-                    glBegin(GL_QUADS);
-#endif
-                    vec[0] = (float)count2 + block[blocknum].line[count3][0];
-                    vec[1] = (float)count + block[blocknum].line[count3][1];
-                    vec[2] = 0.0f;
-#if defined(GLES)
-                    quad[0] = vec[0];
-                    quad[1] = vec[1];
-                    quad[2] = vec[2];
-#else
-                    glVertex3fv(vec);
+                  glVertex3fv(vec);
 #endif
 
-                    vec[0] = (float)count2 + block[blocknum].line[count3][2];
-                    vec[1] = (float)count + block[blocknum].line[count3][3];
-                    vec[2] = 0.0f;
+                  vec[0] = (float)count2 + block[blocknum].line[count3][2];
+                  vec[1] = (float)count + block[blocknum].line[count3][3];
+                  vec[2] = 0.0f;
 #if defined(GLES)
-                    quad[3] = vec[0];
-                    quad[4] = vec[1];
-                    quad[5] = vec[2];
+                  quad[3] = vec[0];
+                  quad[4] = vec[1];
+                  quad[5] = vec[2];
 #else
-                    glVertex3fv(vec);
+                  glVertex3fv(vec);
 #endif
-                    vec[0] = (float)count2 + block[blocknum].line[count3][2];
-                    vec[1] = (float)count + block[blocknum].line[count3][3];
-                    vec[2] = 0.0f;
-                    scaleaddvectors(vec, vec, vec3, -frame.light[lightcount].intensity * 0.55f);
+                  vec[0] = (float)count2 + block[blocknum].line[count3][2];
+                  vec[1] = (float)count + block[blocknum].line[count3][3];
+                  vec[2] = 0.0f;
+                  scaleaddvectors(vec, vec, vec3, -frame.light[lightcount].intensity * 0.55f);
 #if defined(GLES)
-                    quad[6] = vec[0];
-                    quad[7] = vec[1];
-                    quad[8] = vec[2];
+                  quad[6] = vec[0];
+                  quad[7] = vec[1];
+                  quad[8] = vec[2];
 #else
-                    glVertex3fv(vec);
+                  glVertex3fv(vec);
 #endif
-                    vec[0] = (float)count2 + block[blocknum].line[count3][0];
-                    vec[1] = (float)count + block[blocknum].line[count3][1];
-                    vec[2] = 0.0f;
-                    scaleaddvectors(vec, vec, vec2, -frame.light[lightcount].intensity * 0.55f);
+                  vec[0] = (float)count2 + block[blocknum].line[count3][0];
+                  vec[1] = (float)count + block[blocknum].line[count3][1];
+                  vec[2] = 0.0f;
+                  scaleaddvectors(vec, vec, vec2, -frame.light[lightcount].intensity * 0.55f);
 #if defined(GLES)
-                    quad[9]  = vec[0];
-                    quad[10] = vec[1];
-                    quad[11] = vec[2];
+                  quad[9]  = vec[0];
+                  quad[10] = vec[1];
+                  quad[11] = vec[2];
 #else
-                    glVertex3fv(vec);
+                  glVertex3fv(vec);
 #endif
 #if defined(GLES)
-                    shadowbatch_add(quad);
+                  shadowbatch_add(quad);
 #else
-                    glEnd();
+                  glEnd();
 #endif
-                  }
                 }
-            }
+              }
           }
+        }
 
     for (count = 0; count < numofobjects; count++)
       if (object[count].timetolive >= 50)
       {
         if (object[count].type == 2)
         {
+          /* Test the actual deformed box, not its rest radius. */
+          unsigned outside = 15;
+          for (int corner = 0; corner < 4; corner++)
+          {
+            const float *p = particle[object[count].particle[corner]].position;
+            outside &= (p[0] < xmin - 1) | ((p[0] > xmax + 1) << 1) |
+                       ((p[1] < ymin - 1) << 2) | ((p[1] > ymax + 1) << 3);
+          }
+          if (outside)
+            continue;
           for (count2 = 0; count2 < 4; count2++)
           {
             normal[0] = -(particle[object[count].particle[((count2 + 1) & 3)]].position[1]
@@ -476,7 +490,6 @@ void rendershadows(void)
               normalizevector(vec3, vec3);
 
 #if defined(GLES)
-              glEnableClientState(GL_VERTEX_ARRAY);
               GLfloat quad[12];
 #else
               glBegin(GL_QUADS);
@@ -715,6 +728,32 @@ static void renderobjectspecular_gles(int objectnum)
   glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_ALPHA, GL_PREVIOUS);
   glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_ALPHA, GL_CONSTANT);
 
+  /* The dot lands in alpha; the alpha test keeps only the saturated part of
+     the gradient, which is what the desktop build does and is why the spot
+     has a hard, unantialiased edge.  With specularaa on this is unchanged -
+     the antialiasing comes from the sub-pixel copies above, each carrying a
+     quarter of the tint, so a rim pixel that passes in one, two or three of
+     them is a quarter, half or three quarters as bright. */
+  glEnable(GL_ALPHA_TEST);
+  glAlphaFunc(GL_GREATER, 31.0f / 32.0f);
+  glBlendFunc(GL_ONE, GL_ONE);
+
+  glEnable(GL_STENCIL_TEST);
+  glClientActiveTexture(GL_TEXTURE0);
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glVertexPointer(3, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts);
+  glColorPointer(4, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 3);
+  glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
+
+  /* Unit 1 does not sample its texture any more; the coordinates cost
+     nothing to keep and the vertex layout stays as it was. */
+  glClientActiveTexture(GL_TEXTURE1);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
+  glClientActiveTexture(GL_TEXTURE0);
+
   for (lightcount = 0; lightcount < frame.numoflights; lightcount++)
   {
 #if defined(GISH_INSTRUMENT)
@@ -794,38 +833,11 @@ static void renderobjectspecular_gles(int objectnum)
     spectint[1] = vec[1] / (float)samples;
     spectint[2] = vec[2] / (float)samples;
     spectint[3] = 1.0f;
-    glActiveTextureARB(GL_TEXTURE1_ARB);
     glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, spectint);
 
-    /* The dot lands in alpha; the alpha test keeps only the saturated part of
-       the gradient, which is what the desktop build does and is why the spot
-       has a hard, unantialiased edge.  With specularaa on this is unchanged -
-       the antialiasing comes from the sub-pixel copies above, each carrying a
-       quarter of the tint, so a rim pixel that passes in one, two or three of
-       them is a quarter, half or three quarters as bright. */
-    glEnable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_GREATER, 31.0f / 32.0f);
-    glBlendFunc(GL_ONE, GL_ONE);
-
-    glEnable(GL_STENCIL_TEST);
     glStencilMask((1 << lightcount));
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
     glStencilFunc(GL_NOTEQUAL, (1 << lightcount), (1 << lightcount));
-
-    glClientActiveTexture(GL_TEXTURE0);
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_COLOR_ARRAY);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-    glVertexPointer(3, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts);
-    glColorPointer(4, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 3);
-    glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
-
-    /* Unit 1 does not sample its texture any more; the coordinates cost
-       nothing to keep and the vertex layout stays as it was. */
-    glClientActiveTexture(GL_TEXTURE1);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-    glTexCoordPointer(2, GL_FLOAT, SPEC_FLOATS * sizeof(float), specularverts + 7);
-    glClientActiveTexture(GL_TEXTURE0);
 
     glDrawArrays(GL_TRIANGLES, 0, samples * 32 * 3);
 #if defined(GISH_INSTRUMENT)
@@ -835,17 +847,17 @@ static void renderobjectspecular_gles(int objectnum)
     perf_spec_draw_ticks += SDL_GetPerformanceCounter() - spec_t1;
 #endif
 
-    glDisableClientState(GL_COLOR_ARRAY);
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    glClientActiveTexture(GL_TEXTURE1);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    glClientActiveTexture(GL_TEXTURE0);
-
-    glDisable(GL_STENCIL_TEST);
-    glDisable(GL_ALPHA_TEST);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   }
+  glDisableClientState(GL_COLOR_ARRAY);
+  glDisableClientState(GL_VERTEX_ARRAY);
+  glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+  glClientActiveTexture(GL_TEXTURE1);
+  glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+  glClientActiveTexture(GL_TEXTURE0);
+
+  glDisable(GL_STENCIL_TEST);
+  glDisable(GL_ALPHA_TEST);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
   /* Hand the units back the way renderobjects() expects them: unit 1 back on
      the light gradient but off again, since the eye quad drawn next must not

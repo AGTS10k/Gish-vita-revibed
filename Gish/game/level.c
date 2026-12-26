@@ -364,6 +364,17 @@ static void unloadleveltextures(void)
 #endif
 }
 
+static void loadtileset(void);
+
+static void prepareleveltextures(void)
+{
+  static int loaded;
+  unloadleveltextures();
+  if (loaded)
+    resetglcontext();
+  loaded = 1;
+}
+
 void loadlevel(char *filename)
 {
   int count, count2;
@@ -375,17 +386,6 @@ void loadlevel(char *filename)
 
   perf_mark("loadlevel begin %s", filename);
 
-  /* R24: every load after the first starts from a fresh GL context, the
-     state a newly launched process has.  The first load keeps the startup
-     context untouched. */
-  {
-    static int level_loaded_before = 0;
-
-    if (level_loaded_before)
-      resetglcontext();
-    level_loaded_before = 1;
-  }
-
   x                              = 0x17AF2E03;
   fix_boss_logic_when_lights_off = 0;
 
@@ -395,7 +395,12 @@ void loadlevel(char *filename)
 
   if ((fp = fopen(filepath, "rb")) != NULL)
   {
-    fread2(&version, 4, 1, fp);
+    if (fread(&version, sizeof(version), 1, fp) != 1 ||
+        version < 0 || version == 7 || version == 8 || version > 11)
+    {
+      fclose(fp);
+      return;
+    }
 
     if (version == 9)
     {
@@ -477,7 +482,7 @@ void loadlevel(char *filename)
       }
       /* Header validated: now drop the previous level's textures before
          this level's texture loop overwrites the slots. */
-      unloadleveltextures();
+      prepareleveltextures();
       leveltexturesunloaded = 1;
 
       for (count = 1; count < 251; count++)
@@ -512,7 +517,7 @@ void loadlevel(char *filename)
 
           if ((texture[count].sizex & (texture[count].sizex - 1)) == 0)
             if ((texture[count].sizey & (texture[count].sizey - 1)) == 0)
-              setuptexture(count);
+              setupleveltexture(count);
         }
 
         fread2(&block[count].numoflines, 4, 1, fp);
@@ -604,7 +609,7 @@ void loadlevel(char *filename)
       }
       /* Header validated: now drop the previous level's textures before
          this level's texture loop overwrites the slots. */
-      unloadleveltextures();
+      prepareleveltextures();
       leveltexturesunloaded = 1;
 
       for (count = 1; count < 251; count++)
@@ -636,7 +641,7 @@ void loadlevel(char *filename)
 
           if ((texture[count].sizex & (texture[count].sizex - 1)) == 0)
             if ((texture[count].sizey & (texture[count].sizey - 1)) == 0)
-              setuptexture(count);
+              setupleveltexture(count);
         }
 
         fread2(&block[count].numoflines, 4, 1, fp);
@@ -728,7 +733,7 @@ void loadlevel(char *filename)
       }
       /* Header validated: now drop the previous level's textures before
          this level's texture loop overwrites the slots. */
-      unloadleveltextures();
+      prepareleveltextures();
       leveltexturesunloaded = 1;
 
       for (count = 1; count < 251; count++)
@@ -788,7 +793,7 @@ void loadlevel(char *filename)
 
             if ((texture[count].sizex & (texture[count].sizex - 1)) == 0)
               if ((texture[count].sizey & (texture[count].sizey - 1)) == 0)
-                setuptexture(count);
+                setupleveltexture(count);
           }
         }
 
@@ -813,13 +818,13 @@ void loadlevel(char *filename)
 
     fclose(fp);
 
-    /* Versions without a texture loop above (pre-7 and unrecognized) still
+    /* Versions without a texture loop above (pre-7) still
        need the previous level's textures dropped before loading new ones. */
     if (!leveltexturesunloaded)
-      unloadleveltextures();
+      prepareleveltextures();
 
     if (version < 7)
-      loadleveltextures();
+      loadtileset();
     else
     {
       lasttextureloaded[0] = 0;
@@ -881,6 +886,7 @@ void createlevel(void)
   level.object[0].position[2] = 0.0f;
   level.numofobjects          = 1;
 
+  prepareleveltextures();
   loadleveltextures();
 
   loadtexturetga(251, "oneup.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
@@ -1083,7 +1089,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
     }
 }
 
-void loadleveltextures(void)
+static void loadtileset(void)
 {
   int count;
   int changeddir;
@@ -1125,7 +1131,11 @@ void loadleveltextures(void)
       loadtexturetga_internal(count, texfilename, 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_NEAREST, GL_NEAREST,
                               filepath);
   }
+}
 
+void loadleveltextures(void)
+{
+  loadtileset();
 #if defined(GISH_INSTRUMENT)
   perf_mark("atlas built: %d tiles", buildlevelatlas());
 #else
