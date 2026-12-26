@@ -7,17 +7,17 @@ This is a fork of [isage's port of Gish to PS Vita](https://github.com/isage/Gis
 
 The port uses SDL2, PVR_PSP2, OpenAL, and Ogg Vorbis libraries.
 
-**_Full disclaimer_**: all changes made here **were done by AI** (Qwen3.8-27B and DeepSeek V4.1 Flash). While each change was directed and reviewed by me, I'm not able to code in C myself - I can only understand what the model did by looking at the code, and ask it when I don't. I tested the game after each change too, and fully beaten the campaign after major changes. If you encounter any bugs or other issues - please report them!
+**_Full disclaimer_**: all changes made here **were done by AI** (Qwen3.8-27B, DeepSeek V4.1 Flash, and Muse Ember 1.1). While each change was directed and reviewed by me, I'm not able to code in C myself - I can only understand what the model did by looking at the code, and ask it when I don't. I tested the game after each change too, and fully beaten the campaign after major changes. If you encounter any bugs or other issues - please report them!
 
 ## Features
 * The full original game is here: play the whole story campaign as well as custom campaigns and levels using game data from your legally owned PC version of the game, on your PS Vita!
 * Controls adapted for the Vita - and you can customize them, too. All menus are accessible by both physical controls and touch - PS TV users aren't left out!
-* Aspect ratio options: play in the original 4:3 or stretch to full screen, or try out the experimental expanded widescreen option!
+* Aspect ratio options: play in the original 4:3 or stretch to full screen, or try out the expanded widescreen option!
 * Graphics are same as on PC: every graphical feature from the PC version is here!
-* Good performance: the game renders in smooth 60 FPS on levels where there aren't a lot of physics objects, and holds decent FPS in levels where there are decent amount of them. Certain objects (like colliding chains) are a bit too heavy for the Vita's CPU - so expect some slowdowns in certain levels! Full overclock is recommended.
+* Good performance: the game renders in smooth 60 FPS on levels that don't have lots of colliding physics objects, and holds a decent FPS count otherwise. Certain objects (like colliding chains) are a bit too heavy for the Vita's CPU - so expect some slowdowns in certain levels! Full overclock is recommended.
 * Fully reworked Options menu - control every aspect of the port from the game itself, no need to edit config files anymore!
 
-Note: the game is based on the 2010 open-source release and does not contain certain features present in the later versions. This is a classic experience.
+**Note:** the game is based on the 2010 open-source v1.53 release and does not contain certain features present in the later versions. This is the classic experience.
 
 ## Download
 Get the VPK from the [Releases](https://github.com/AGTS10k/Gish-vita-revibed/releases) section. If you have the original Gish Vita port by isage installed, this VPK will install over it.
