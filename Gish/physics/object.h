@@ -25,6 +25,7 @@ int lineintersectobject(float *intersectpoint, float *normal, float *scale, floa
                         int objectnum, int *particlelist);
 int lineintersectobject2(float *intersectpoint, float *normal, float *scale, float *startpoint, float *endpoint,
                          int objectnum, int *particlelist);
+void cacheobjectnormals(void);
 int pointintersectobject(float *intersectpoint, float *normal, float *scale, float *point, int objectnum,
                          int objectnum2, int *particlelist);
 

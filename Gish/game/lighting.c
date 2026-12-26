@@ -379,10 +379,7 @@ void rendershadows(void)
             for (count3 = 0; count3 < block[blocknum].numoflines; count3++)
               if (((level.gridflags[count][count2] >> count3) & 1) == 0)
               {
-                normal[0] = -(block[blocknum].line[count3][3] - block[blocknum].line[count3][1]);
-                normal[1] = (block[blocknum].line[count3][2] - block[blocknum].line[count3][0]);
-                normal[2] = 0.0f;
-                normalizevector(normal, normal);
+                copyvector(normal, block[blocknum].normal[count3]);
 
                 vec[0] = (float)count2 + block[blocknum].line[count3][0];
                 vec[1] = (float)count + block[blocknum].line[count3][1];

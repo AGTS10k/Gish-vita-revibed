@@ -106,6 +106,25 @@ int lineintersectobject2(float *intersectpoint, float *normal, float *scale, flo
   return (0);
 }
 
+/* Only pointintersectobject runs against this cache. Other intersection
+   queries may happen outside the simulation or after particle integration. */
+static float cdnormal[512][32][3];
+
+void cacheobjectnormals(void)
+{
+  for (int i = 0; i < numofobjects; i++)
+    for (int line = 0; line < object[i].numofcdlines; line++)
+    {
+      float *a = particle[object[i].particle[object[i].cdline[line][0]]].position;
+      float *b = particle[object[i].particle[object[i].cdline[line][1]]].position;
+      float *n = cdnormal[i][line];
+      n[0] = a[1] - b[1];
+      n[1] = b[0] - a[0];
+      n[2] = 0.0f;
+      normalizevector(n, n);
+    }
+}
+
 int pointintersectobject(float *intersectpoint, float *normal, float *scale, float *point, int objectnum,
                          int objectnum2, int *particlelist)
 {
@@ -123,13 +142,7 @@ int pointintersectobject(float *intersectpoint, float *normal, float *scale, flo
     particlelisttemp[0] = object[objectnum].cdline[count][0];
     particlelisttemp[1] = object[objectnum].cdline[count][1];
 
-    normaltemp[0] = particle[object[objectnum].particle[particlelisttemp[0]]].position[1]
-                    - particle[object[objectnum].particle[particlelisttemp[1]]].position[1];
-    normaltemp[1] = particle[object[objectnum].particle[particlelisttemp[1]]].position[0]
-                    - particle[object[objectnum].particle[particlelisttemp[0]]].position[0];
-    normaltemp[2] = 0.0f;
-    normalizevector(normaltemp, normaltemp);
-
+    copyvector(normaltemp, cdnormal[objectnum][count]);
     scaleaddvectors(vec, point, normaltemp, 0.5f);
     if (object[objectnum].type == 10)
       scaleaddvectors(vec, point, normaltemp, 0.25f);
@@ -138,9 +151,9 @@ int pointintersectobject(float *intersectpoint, float *normal, float *scale, flo
     if (object[objectnum2].type == 2 && object[objectnum2].size[0] <= 0.5f)
       scaleaddvectors(vec, point, normaltemp, 0.25f);
 
-    if (lineintersectline2(intersectpointtemp, normaltemp, &scaletemp, vec, point,
+    if (intersectedge(intersectpointtemp, normaltemp, &scaletemp, vec, point,
                            particle[object[objectnum].particle[particlelisttemp[0]]].position,
-                           particle[object[objectnum].particle[particlelisttemp[1]]].position))
+                           particle[object[objectnum].particle[particlelisttemp[1]]].position, cdnormal[objectnum][count]))
     {
       subtractvectors(vec, intersectpointtemp, object[objectnum2].position);
       normalizevector(vec, vec);

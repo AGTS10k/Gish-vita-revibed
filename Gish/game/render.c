@@ -367,10 +367,7 @@ static void addedges(int blocknum, int first, int numtiles, int lightcount)
     for (line = 0; line < block[blocknum].numoflines; line++)
       if (((level.gridflags[gy][gx] >> line) & 1) == 0)
       {
-        normal[0] = -(block[blocknum].line[line][3] - block[blocknum].line[line][1]);
-        normal[1] = (block[blocknum].line[line][2] - block[blocknum].line[line][0]);
-        normal[2] = 0.0f;
-        normalizevector(normal, normal);
+        copyvector(normal, block[blocknum].normal[line]);
 
 #if defined(GLES)
         {
@@ -1456,14 +1453,10 @@ void renderobjects(void)
       glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
       glEnableClientState(GL_VERTEX_ARRAY);
       glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-      GLfloat quad[] = {objectrender[count].vertex[32][0] + size * cos(objectrender[count].angle + pi / 4.0f),
-                        objectrender[count].vertex[32][1] + size * sin(objectrender[count].angle + pi / 4.0f),
-                        objectrender[count].vertex[32][0] + size * cos(objectrender[count].angle + 3.0f * pi / 4.0f),
-                        objectrender[count].vertex[32][1] + size * sin(objectrender[count].angle + 3.0f * pi / 4.0f),
-                        objectrender[count].vertex[32][0] + size * cos(objectrender[count].angle + 5.0f * pi / 4.0f),
-                        objectrender[count].vertex[32][1] + size * sin(objectrender[count].angle + 5.0f * pi / 4.0f),
-                        objectrender[count].vertex[32][0] + size * cos(objectrender[count].angle + 7.0f * pi / 4.0f),
-                        objectrender[count].vertex[32][1] + size * sin(objectrender[count].angle + 7.0f * pi / 4.0f)};
+      float angle = objectrender[count].angle + pi / 4.0f;
+      float dx = size * cosf(angle), dy = size * sinf(angle);
+      float x = objectrender[count].vertex[32][0], y = objectrender[count].vertex[32][1];
+      GLfloat quad[] = {x + dx, y + dy, x - dy, y + dx, x - dx, y - dy, x + dy, y - dx};
       GLfloat txA[]  = {0, 0, 1, 0, 1, 1, 0, 1};
       GLfloat txB[]  = {1, 0, 0, 0, 0, 1, 1, 1};
       glVertexPointer(2, GL_FLOAT, 0, quad);
