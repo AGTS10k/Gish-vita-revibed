@@ -51,8 +51,6 @@ void objectcycle(void)
 
   for (count = 0; count < numofropes; count++)
   {
-    updateogg();
-
     if (rope[count].type >= 5 && rope[count].type < 9)
     {
       bond[rope[count].bondnum].length
@@ -107,8 +105,6 @@ void objectcycle(void)
 
   for (count = 0; count < numofobjects; count++)
   {
-    updateogg();
-
     if (object[count].damagedelay > 0)
       object[count].damagedelay--;
 

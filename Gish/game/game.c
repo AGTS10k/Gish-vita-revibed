@@ -710,10 +710,6 @@ void gameloop(void)
     perf_spec_frame_ticks = 0;
 #endif
 
-    /* Music streaming: exactly one call per frame, at the top of the frame,
-       so a decode slice never lands inside the sim or the draw loop. */
-    updateogg();
-
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glStencilMask(~0);

@@ -365,7 +365,6 @@ void mainmenu(void)
     if (keyboard[SCAN_T] && !prevkeyboard[SCAN_T])
       game.turbomode ^= 1;
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -740,7 +739,6 @@ void versusmenu(void)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -939,7 +937,6 @@ void storyscreen(void)
 
 // Disable buggy music in story on Android
 #ifndef ANDROID_NDK
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -1115,7 +1112,6 @@ void introscreen(void)
       }
     }
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);

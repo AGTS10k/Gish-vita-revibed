@@ -275,7 +275,6 @@ void replaymenu(void)
 
     /* The theme is already playing; this only restarts it if it ran out, so
        entering the screen is seamless. */
-    updateogg();
     checkmusic();
     game.songnum = 8;
 
