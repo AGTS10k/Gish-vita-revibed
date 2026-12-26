@@ -64,6 +64,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type  = 8;
             objectrender[numofobjectrenders].depth = -1.0f;
             if (object[count].texturenum == 58)
@@ -110,6 +112,8 @@ void setuprenderobjects(void)
 
             numofobjectrenders++;
 
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 8;
             objectrender[numofobjectrenders].depth      = -1.0f;
             objectrender[numofobjectrenders].texturenum = 256 + object[count].texturenum;
@@ -162,6 +166,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 2;
             objectrender[numofobjectrenders].depth      = 2.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -262,6 +268,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 1;
             objectrender[numofobjectrenders].depth      = 0.0f;
             objectrender[numofobjectrenders].angle      = object[count].angle;
@@ -380,6 +388,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 2;
             objectrender[numofobjectrenders].depth      = 2.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -480,6 +490,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 3;
             objectrender[numofobjectrenders].depth      = 1.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -525,6 +537,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 4;
             objectrender[numofobjectrenders].depth      = 1.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum;
@@ -584,6 +598,8 @@ void setuprenderobjects(void)
       if (fabs(vec[0]) - 4.0f < cullx)
         if (fabs(vec[1]) - 4.0f < cully)
         {
+          if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+            return;
           objectrender[numofobjectrenders].type       = 4;
           objectrender[numofobjectrenders].depth      = 1.0f;
           objectrender[numofobjectrenders].texturenum = boss[count].texturenum;
@@ -648,6 +664,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 5;
             objectrender[numofobjectrenders].depth      = 1.1f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum;
@@ -702,6 +720,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 9;
             objectrender[numofobjectrenders].depth      = 2.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -757,6 +777,8 @@ void setuprenderobjects(void)
       if (fabs(vec[0]) - scale < cullx)
         if (fabs(vec[1]) - scale < cully)
         {
+          if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+            return;
           objectrender[numofobjectrenders].type       = 32;
           objectrender[numofobjectrenders].depth      = 3.0f + (float)count / 1000.0f;
           objectrender[numofobjectrenders].objectnum  = count;

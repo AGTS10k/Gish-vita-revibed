@@ -203,6 +203,8 @@ void particlecollision(int particlenum)
     subtractvectors(vec2, intersectpoint, particle[particlenum].position);
     scaleaddvectors(vec, particle[particlenum].position, normal, dotproduct(vec2, normal));
 
+    if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+      return;
     physicstemp.bond[physicstemp.numofbonds].part1      = particlenum;
     physicstemp.bond[physicstemp.numofbonds].type       = 0;
     physicstemp.bond[physicstemp.numofbonds].cycles     = 3;
@@ -286,6 +288,8 @@ void objectcollision(int objectnum)
               if (force[1] > 1.0f)
                 force[1] = 1.0f;
 
+              if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+                return;
               physicstemp.bond[physicstemp.numofbonds].part1 = object[objectnum].particle[part1];
               physicstemp.bond[physicstemp.numofbonds].part2 = object[objectnum].particle[part2];
               physicstemp.bond[physicstemp.numofbonds].type  = 2;
@@ -349,6 +353,8 @@ void objectcollision(int objectnum)
         subtractvectors(vec2, intersectpoint, particle[particlenum].position);
         scaleaddvectors(vec, particle[particlenum].position, normal, dotproduct(vec2, normal));
 
+        if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+          return;
         physicstemp.bond[physicstemp.numofbonds].part1      = particlenum;
         physicstemp.bond[physicstemp.numofbonds].type       = 0;
         physicstemp.bond[physicstemp.numofbonds].cycles     = 0;
@@ -376,6 +382,8 @@ void objectcollision(int objectnum)
 
               copyvector(object[objectnum].particlestickposition[count], intersectpoint);
 
+              if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+                return;
               physicstemp.bond[physicstemp.numofbonds].part1      = object[objectnum].particle[count];
               physicstemp.bond[physicstemp.numofbonds].part4      = count;
               physicstemp.bond[physicstemp.numofbonds].type       = 1;
@@ -439,6 +447,8 @@ void objectcollisionobject(int objectnum)
             if (force[1] > 1.0f)
               force[1] = 1.0f;
 
+            if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+              return;
             physicstemp.bond[physicstemp.numofbonds].part1 = rope[count2].part1;
             physicstemp.bond[physicstemp.numofbonds].part2 = rope[count2].part2;
             physicstemp.bond[physicstemp.numofbonds].part3 = particlenum;
@@ -538,6 +548,8 @@ void objectcollisionobject(int objectnum)
                     if (friction > object[objectcount].friction)
                       friction = object[objectcount].friction;
 
+                    if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+                      return;
                     physicstemp.bond[physicstemp.numofbonds].part1 = object[objectcount].particle[part1];
                     physicstemp.bond[physicstemp.numofbonds].part2 = object[objectcount].particle[part2];
                     physicstemp.bond[physicstemp.numofbonds].part3 = particlenum;
@@ -577,6 +589,8 @@ void objectcollisionobject(int objectnum)
 
                           object[objectnum].particlestick[count] = 1;
 
+                          if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+                            return;
                           physicstemp.bond[physicstemp.numofbonds].part1  = object[objectcount].particle[part1];
                           physicstemp.bond[physicstemp.numofbonds].part2  = object[objectcount].particle[part2];
                           physicstemp.bond[physicstemp.numofbonds].part3  = particlenum;
@@ -615,6 +629,13 @@ void objectcollisionobject(int objectnum)
                 }
               }
           }
+
+}
+
+void playerselfcollision(void)
+{
+  int objectcount, count, particlenum, part1, part2;
+  float vec[3], normal[3], intersectpoint[3], force[2], scale;
 
   if (level.gametype >= GAMETYPE_2FOOTBALL)
     for (objectcount = 0; objectcount < numofobjects; objectcount++)
@@ -658,6 +679,8 @@ void objectcollisionobject(int objectnum)
               if (force[1] > 1.0f)
                 force[1] = 1.0f;
 
+              if (physicstemp.numofbonds >= (int)(sizeof(physicstemp.bond) / sizeof(physicstemp.bond[0])))
+                return;
               physicstemp.bond[physicstemp.numofbonds].part1 = part1;
               physicstemp.bond[physicstemp.numofbonds].part2 = part2;
               physicstemp.bond[physicstemp.numofbonds].part3 = particlenum;

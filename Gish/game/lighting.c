@@ -230,20 +230,10 @@ void setupframelighting_fix_cave6_boss(void)
       {
         if (object[count].lighttype >= 1 && object[count].lighttype <= 3)
         {
-          // subtractvectors(vec,view.position,object[count].position);
-          // vec[2]=0.0f;
+          subtractvectors(vec, view.position, object[count].position);
+          vec[2] = 0.0f;
           if (vectorlength(vec) < view.zoom + 2.0f + object[count].lightintensity * 0.5f)
           {
-            // copyvector(frame.light[frame.numoflights].position,object[count].position);
-            /*
-            if (object[count].lighttype==3)
-              {
-              frame.light[frame.numoflights].position[0]+=((float)(rand()&255)/512.0f-0.25f);
-              frame.light[frame.numoflights].position[1]+=((float)(rand()&255)/512.0f-0.25f);
-              }
-            */
-            // copyvector(frame.light[frame.numoflights].color,object[count].lightcolor);
-            // frame.light[frame.numoflights].intensity=object[count].lightintensity;
             /* boss.c only needs the light count.  Zero the rest of the entry
                so a mid-session switch to Lighting Off cannot render the data
                left behind by an earlier lit frame; this matches the zeroed

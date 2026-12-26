@@ -12,6 +12,10 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
 project(Gish)
 
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build configuration" FORCE)
+endif()
+
 set(TARGET_NAME ${PROJECT_NAME})
 
 find_package(SDL2 REQUIRED)
@@ -98,9 +102,10 @@ set(GISH_SOURCES    ${PROJECT_NAME}/audio/audio.c
 
 add_executable(${TARGET_NAME} ${GISH_SOURCES})
 
-add_definitions("-Dmemcpy=sceClibMemcpy")
-add_definitions("-Dmemcmp=sceClibMemcmp")
-add_definitions("-marm -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -ftree-vectorize -ffast-math -fsigned-char -fno-optimize-sibling-calls")
+target_compile_options(${TARGET_NAME} PRIVATE
+    -marm -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -ftree-vectorize -ffast-math -fsigned-char
+    $<$<CONFIG:Release>:-O3;-fomit-frame-pointer>
+    $<$<NOT:$<CONFIG:Release>>:-fno-optimize-sibling-calls>)
 
 target_link_libraries(${TARGET_NAME}
     SDL2::SDL2-static

@@ -939,6 +939,9 @@ void getlevellines(int objectnum)
           normal[2] = 0.0f;
           normalizevector(normal, normal);
 
+          /* Each edge contributes two half-lines. */
+          if (numoflevellines + 2 > (int)(sizeof(levelline) / sizeof(levelline[0])))
+            return;
           levelline[numoflevellines].line[0][0] = vec[0];
           levelline[numoflevellines].line[0][1] = vec[1];
           levelline[numoflevellines].line[0][2] = 0.0f;
