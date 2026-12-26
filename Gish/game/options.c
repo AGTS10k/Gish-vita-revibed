@@ -946,8 +946,7 @@ void controlsmenu(void)
        Options screens - Select is an ordinary button everywhere else. */
     if (control[0].joysticknum != -1)
       if (joystick[control[0].joysticknum].numofbuttons > 10)
-        if (joystick[control[0].joysticknum].button[10]
-            && !prevjoystick[control[0].joysticknum].button[10])
+        if (padpressed(control[0].joysticknum, VBTN_SELECT))
           for (count = 0; count < numofmenuitems; count++)
             menuitem[count].active = 0;
 

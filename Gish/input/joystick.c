@@ -164,3 +164,13 @@ void checkjoystick(void)
       }
     }
 }
+
+/* Press edge for one physical button on one pad: 1 only on the frame it
+   goes down, not while held.  Out-of-range pads/buttons read as not
+   pressed, so callers may pass config indices (possibly -1) unchecked. */
+int padpressed(int padnum, int btn)
+{
+  if (padnum < 0 || padnum >= numofjoysticks || btn < 0 || btn >= 32)
+    return 0;
+  return joystick[padnum].button[btn] && !prevjoystick[padnum].button[btn];
+}

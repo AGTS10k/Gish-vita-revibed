@@ -61,6 +61,28 @@ static int menudirlatch;
 
 char keyboardlabel[323][16];
 
+/* Confirm press for the selected menu item.  On Vita this is the
+   region-assigned face button read off player 1's pad (pad 0 stands in
+   when player 1 has no pad assigned); the old Enter-key and button[8]
+   (Start) paths are retired there - Start is the in-game pause button
+   now, not a menu confirm.  Other platforms keep the original checks. */
+static int selectedconfirmpressed(void)
+{
+#ifdef __vita__
+  int padnum = control[0].joysticknum;
+
+  if (padnum < 0 || padnum >= numofjoysticks)
+    padnum = 0;
+  return padnum < numofjoysticks && padpressed(padnum, menuconfirmbutton());
+#else
+  if (keyboard[SCAN_ENTER] && !prevkeyboard[SCAN_ENTER])
+    return 1;
+  if (control[0].joysticknum != -1 && control[0].button[8] != -1)
+    return padpressed(control[0].joysticknum, control[0].button[8]);
+  return 0;
+#endif
+}
+
 void checkmenuitems(void)
 {
   int count, count2, count3;
@@ -101,8 +123,7 @@ void checkmenuitems(void)
          presses must not fire - Circle belongs to the mapper there, not to
          Back. */
       if (!menuinputkeyboard && joystickmenu && menuitem[count].padbutton != -1 && control[0].joysticknum != -1)
-        if (joystick[control[0].joysticknum].button[menuitem[count].padbutton]
-            && !prevjoystick[control[0].joysticknum].button[menuitem[count].padbutton])
+        if (padpressed(control[0].joysticknum, menuitem[count].padbutton))
           menuitem[count].active = 1;
 
       if (menuitem[count].type == 2 && *(int *)menuitem[count].inputpointer)
@@ -127,31 +148,8 @@ void checkmenuitems(void)
 
       if (menuitem[joymenunum].highlight != 0 && !menuitem[joymenunum].nosel)
       {
-#ifdef __vita__
-        /* Confirm is the region-assigned face button (Cross/Circle by the
-           system setting), read straight off player 1's pad; pad 0 stands
-           in when player 1 has no pad assigned.  The old Enter-key and
-           button[8] (Start) paths are retired on Vita: Start is the
-           in-game pause button now, not a menu confirm. */
-        {
-          int padnum = control[0].joysticknum;
-
-          if (padnum < 0 || padnum >= numofjoysticks)
-            padnum = 0;
-          if (padnum < numofjoysticks)
-            if (joystick[padnum].button[menuconfirmbutton()] && !prevjoystick[padnum].button[menuconfirmbutton()])
-              menuitem[joymenunum].active = 1;
-        }
-#else
-        if (keyboard[SCAN_ENTER] && !prevkeyboard[SCAN_ENTER])
+        if (selectedconfirmpressed())
           menuitem[joymenunum].active = 1;
-
-        if (control[0].joysticknum != -1)
-          if (control[0].button[8] != -1)
-            if (joystick[control[0].joysticknum].button[control[0].button[8]]
-                && !prevjoystick[control[0].joysticknum].button[control[0].button[8]])
-              menuitem[joymenunum].active = 1;
-#endif
       }
       if (menuitem[joymenunum].highlight == 1 && !menuitem[joymenunum].nosel)
         menuitem[joymenunum].highlight = 2;
@@ -314,6 +312,7 @@ void drawmenuitems(void)
   char labelascii, hotletter;
   float vec[3];
   float itembright;
+  int   padbound;
 
   for (count = 0; count < numofmenuitems; count++)
   {
@@ -338,6 +337,7 @@ void drawmenuitems(void)
        They also stay on font00 even when "selected": font01 has no button
        glyphs.  Bounds-disabled ones (highlight 0) stay dim as before, and
        a toggle item (Delete Player) only goes bright while toggled on. */
+    padbound   = menuitem[count].padbutton != -1 && menuitem[count].nosel;
     itembright = (menuitem[count].nosel && menuitem[count].highlight != 0
                   && !(menuitem[count].type == 2 && !*(int *)menuitem[count].inputpointer))
                      ? 1.0f
@@ -345,7 +345,7 @@ void drawmenuitems(void)
 
     if (menuitem[count].texturenum == -1)
     {
-      if (menuitem[count].highlight < 2 || (menuitem[count].padbutton != -1 && menuitem[count].nosel))
+      if (menuitem[count].highlight < 2 || padbound)
         font.texturenum = 0;
       else
         font.texturenum = 1;
@@ -1073,6 +1073,18 @@ static void nameentrydelete(void)
   menuinputselectpos = menuinputcursorpos;
 }
 
+/* Close the name field: optionally clear it first (cancel), reset the
+   caret, and deactivate the item.  The caller then syncs the result into
+   the stored name via the strcpy at the end of menunameentry(). */
+static void nameentryclose(int clear)
+{
+  if (clear)
+    menuinput[0] = 0;
+  menuinputcursorpos                 = 0;
+  menuinputselectpos                 = 0;
+  menuitem[currentmenuitem].active = 0;
+}
+
 static void menunameentry(void)
 {
   int count;
@@ -1141,23 +1153,14 @@ static void menunameentry(void)
 
   /* The cancel button abandons the entry: clear the field so the caller
      sees an empty name and returns to the player list. */
-  if (control[0].joysticknum != -1)
-    if (joystick[control[0].joysticknum].button[menucancelbutton()]
-        && !prevjoystick[control[0].joysticknum].button[menucancelbutton()])
-    {
-      menuinput[0]                       = 0;
-      menuinputcursorpos                 = 0;
-      menuinputselectpos                 = 0;
-      menuitem[currentmenuitem].active = 0;
-    }
+  if (control[0].joysticknum != -1 && padpressed(control[0].joysticknum, menucancelbutton()))
+    nameentryclose(1);
 
   /* Start accepts the name (the Create action); the confirm button no
      longer closes the entry. */
   pressed = 0;
-  if (control[0].joysticknum != -1)
-    if (joystick[control[0].joysticknum].button[VBTN_START]
-        && !prevjoystick[control[0].joysticknum].button[VBTN_START])
-      pressed = 1;
+  if (control[0].joysticknum != -1 && padpressed(control[0].joysticknum, VBTN_START))
+    pressed = 1;
   if (keyboard[SCAN_ENTER] && !prevkeyboard[SCAN_ENTER])
     pressed = 1;
 
@@ -1174,17 +1177,12 @@ static void menunameentry(void)
     if (count > 0)
       memmove(menuinput, menuinput + count, length - count + 1);
 
-    menuinputcursorpos = 0;
-    menuinputselectpos = 0;
-
-    menuitem[currentmenuitem].active = 0;
+    nameentryclose(0);
   }
 
   /* Square deletes the character under the caret (mirrors the OSK). */
-  if (control[0].joysticknum != -1)
-    if (joystick[control[0].joysticknum].button[VBTN_SQUARE]
-        && !prevjoystick[control[0].joysticknum].button[VBTN_SQUARE])
-      nameentrydelete();
+  if (control[0].joysticknum != -1 && padpressed(control[0].joysticknum, VBTN_SQUARE))
+    nameentrydelete();
 
   strcpy(menuitem[currentmenuitem].inputpointer, menuinput);
 }

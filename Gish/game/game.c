@@ -865,9 +865,8 @@ void gameloop(void)
 
     /* Start dismisses the menu directly, without activating Return To Game:
        routing it through the item made Return flash bright for a frame. */
-    if (wasingamemenu && game.exit == GAMEEXIT_INGAMEMENU && control[0].joysticknum != -1)
-      if (joystick[control[0].joysticknum].button[VBTN_START]
-          && !prevjoystick[control[0].joysticknum].button[VBTN_START])
+    if (wasingamemenu && game.exit == GAMEEXIT_INGAMEMENU && control[0].joysticknum != -1
+        && padpressed(control[0].joysticknum, VBTN_START))
         game.exit = GAMEEXIT_NONE;
 
     if (wasingamemenu && game.exit == GAMEEXIT_NONE)

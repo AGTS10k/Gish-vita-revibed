@@ -56,24 +56,53 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 int playernum;
 _player player[16];
 
+/* playermenu() modal state, file-static so deleteanswer() can share it. */
+static int deleteplayer;
+static int deletewait;
+
+/* Answer the delete question (pad or touch): optionally wipe the slot,
+   then return to the list.  Centralizes the reset sequence every answer
+   path used to repeat. */
+static void deleteanswer(int confirm)
+{
+  if (confirm)
+    memset(&player[playernum], 0, sizeof(player[playernum]));
+  playernum    = -1;
+  deleteplayer = 0;
+  deletewait   = 0;
+  resetmenuitems();
+}
+
+/* Is the arcade name field (menuitem[1] in playermenu's entry branch)
+   currently open? */
+static int namefieldopen(void)
+{
+  return numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1;
+}
+
 void playermenu(void)
 {
   int count, count2, count3;
-  int deleteplayer;
-  int deletewait;
   int nameentrystarted;
   int namewasopen;
   int waslist;
   int launchplayer;
+  int pickedempty;
 
   resetmenuitems();
 
   joymenunum   = 1;
   playernum    = -1;
-  deleteplayer = 0;
-  deletewait   = 0;
+  deleteplayer     = 0;
+  deletewait       = 0;
   nameentrystarted = 0;
+  pickedempty      = 0;
 
+  /* Loop exit reads menuitem[0].active, whose meaning depends on the
+     branch: Back in the list/name-entry branches, Cancel in the delete
+     modal.  That only works because every modal answer path clears it via
+     resetmenuitems() (see deleteanswer()) before the condition rechecks -
+     do not set item 0 active in the modal without clearing it there. */
   while (!menuitem[0].active && !windowinfo.shutdown)
   {
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
@@ -168,13 +197,12 @@ void playermenu(void)
        the letter under the caret, Left and Right move it - so the menu must
        not walk the list at the same time.  The same goes for the delete
        question: Start answers it and must not also activate Back. */
-    if ((numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1)
-        || (deleteplayer && playernum != -1))
+    if (namefieldopen() || (deleteplayer && playernum != -1))
     {
       nameentrystarted = 1;
       joystickmenu = 0;
     }
-    namewasopen  = (numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1);
+    namewasopen  = namefieldopen();
     waslist      = (playernum == -1);
     launchplayer = 0;
     checkmenuitems();
@@ -184,6 +212,11 @@ void playermenu(void)
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
+
+    if (waslist && playernum != -1)
+      pickedempty = (player[playernum].name[0] == 0);
+    else if (playernum == -1)
+      pickedempty = 0;
 
     if (playernum != -1)
     {
@@ -204,20 +237,20 @@ void playermenu(void)
         playernum              = -1;
       }
       /* Accepting (Start) finishes the entry right there: an empty name
-         cancels back to the player list, a real name goes straight into
-         the player menu. */
-      else if (namewasopen && !(numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1))
+         cancels back to the player list, a real name arms the launch. */
+      else if (namewasopen && !namefieldopen())
       {
         if (player[playernum].name[0] == 0)
           playernum = -1;
         else
-        {
-          playerstartmenu();
-
-          joymenunum = 0;
-
-          playernum = -1;
-        }
+          launchplayer = 1;
+      }
+      /* Tapping Create (or pressing Start on it with the field closed)
+         launches the same way. */
+      else if (!deleteplayer && numofmenuitems > 2 && menuitem[2].active)
+      {
+        launchplayer       = 1;
+        menuitem[2].active = 0;
       }
     }
 
@@ -275,8 +308,8 @@ void playermenu(void)
       else
       {
 #ifdef __vita__
-        /* Pad answer instead of the keyboard one; the two buttons are in the
-           bottom legend. */
+        /* Pad answer instead of the keyboard one; the two buttons are the
+           Cancel/Confirm items under the question. */
         drawtext(TXT_DELETE_VITA, (320 | TEXT_CENTER), 64, 16, 1.0f, 1.0f, 1.0f, 1.0f, player[playernum].name);
 #else
         drawtext(TXT_DELETE_Y_N, (320 | TEXT_CENTER), 64, 16, 1.0f, 1.0f, 1.0f, 1.0f, player[playernum].name);
@@ -290,7 +323,7 @@ void playermenu(void)
        they can be tapped.)  The glyphs live in the port's font00, not the
        data font that drawmenuitems() may have left selected. */
     font.texturenum = 0;
-    if (numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1)
+    if (namefieldopen())
       drawtext("/s", (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f, TXT_HINT_NAMEENTRY);
 #endif
 
@@ -315,40 +348,16 @@ void playermenu(void)
            question it opens, so the first frame only arms it. */
         deletewait = 1;
       else if (menuitem[0].active)
-      {
-        playernum    = -1;
-        deleteplayer = 0;
-        deletewait   = 0;
-        resetmenuitems();
-      }
+        deleteanswer(0);
       else if (menuitem[1].active)
-      {
-        memset(&player[playernum], 0, sizeof(player[playernum]));
-        playernum    = -1;
-        deleteplayer = 0;
-        deletewait   = 0;
-        resetmenuitems();
-      }
+        deleteanswer(1);
       else if (control[0].joysticknum != -1)
       {
-        if (joystick[control[0].joysticknum].button[control[0].button[8]]
-            && !prevjoystick[control[0].joysticknum].button[control[0].button[8]])
-        {
-          memset(&player[playernum], 0, sizeof(player[playernum]));
-          playernum    = -1;
-          deleteplayer = 0;
-          deletewait   = 0;
-          resetmenuitems();
-        }
-        else if (joystick[control[0].joysticknum].numofbuttons > 10)
-          if (joystick[control[0].joysticknum].button[10]
-              && !prevjoystick[control[0].joysticknum].button[10])
-          {
-            playernum    = -1;
-            deleteplayer = 0;
-            deletewait   = 0;
-            resetmenuitems();
-          }
+        if (padpressed(control[0].joysticknum, control[0].button[8]))
+          deleteanswer(1);
+        else if (joystick[control[0].joysticknum].numofbuttons > 10
+                 && padpressed(control[0].joysticknum, VBTN_SELECT))
+          deleteanswer(0);
       }
 #else
       else
@@ -358,18 +367,9 @@ void playermenu(void)
 #else
         if (keyboard[SCAN_Y] || keyboard[SCAN_A])
 #endif
-        {
-          memset(&player[playernum], 0, sizeof(player[playernum]));
-          playernum    = -1;
-          deleteplayer = 0;
-          resetmenuitems();
-        }
+          deleteanswer(1);
         if (keyboard[SCAN_N] || keyboard[SCAN_ESC])
-        {
-          playernum    = -1;
-          deleteplayer = 0;
-          resetmenuitems();
-        }
+          deleteanswer(0);
       }
 #endif
     }
@@ -385,22 +385,11 @@ void playermenu(void)
       playernum = -1;
     }
 
-    if (playernum != -1)
-      if (player[playernum].name[0] != 0)
-        if (menuitem[2].active)
-        {
-          if (!deleteplayer)
-          {
-            playerstartmenu();
-
-            joymenunum = 0; // playernum+1;
-
-            playernum = -1;
-          }
-        }
   }
 
-  if (playernum != -1)
+  /* Discard an unconfirmed new-player draft only: a slot that already had
+     a name when picked must never be blanked by leaving this screen. */
+  if (playernum != -1 && pickedempty)
     player[playernum].name[0] = 0;
 
   resetmenuitems();
