@@ -144,9 +144,9 @@ void playermenu(void)
     {
       /* Touch answers for the delete question, laid out like the hint they
          replace; the pad answers further down stay Start/Select. */
-      createmenuitem(btnlabel(VBTN_SELECT, TXT_CANCEL), (304 | TEXT_END), 80, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(btnlabel(VBTN_SELECT, TXT_CANCEL), (304 | TEXT_END), 96, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_NOSEL);
-      createmenuitem(btnlabel(VBTN_START, "Confirm"), 336, 80, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(btnlabel(VBTN_START, "Confirm"), 336, 96, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_NOSEL);
     }
 #endif
@@ -266,7 +266,8 @@ void playermenu(void)
     }
 
     if (playernum == -1)
-      drawtext(TXT_CHOOSE_PLAYER, (320 | TEXT_CENTER), 64, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      drawtext(deleteplayer ? TXT_CHOOSE_PLAYER_DELETE : TXT_CHOOSE_PLAYER, (320 | TEXT_CENTER), 64, 16, 1.0f, 1.0f,
+               1.0f, 1.0f);
     else
     {
       if (!deleteplayer || player[playernum].name[0] == 0)

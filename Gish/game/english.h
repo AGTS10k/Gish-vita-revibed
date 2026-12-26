@@ -426,6 +426,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define TXT_PLAYER_INFO "Level /i-/i Lives /i Score /i High /i"
 #define TXT_NEW_PLAYER "/i-New Player"
 #define TXT_CHOOSE_PLAYER "Choose Player"
+#define TXT_CHOOSE_PLAYER_DELETE "Choose Player to Delete"
 #define TXT_ENTER_NAME "Enter Name"
 /* Button legends along the bottom of the player screen.  0x80-0x8E are the
    port's controller glyphs (left, right, down, up, ... Select, Start, d-pad),

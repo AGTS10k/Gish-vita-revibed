@@ -336,8 +336,10 @@ void drawmenuitems(void)
        page keys on L/R...) are always-live actions, not a selection, so
        they draw at full brightness instead of the dimmed unselected level.
        They also stay on font00 even when "selected": font01 has no button
-       glyphs.  Bounds-disabled ones (highlight 0) stay dim as before. */
-    itembright = (menuitem[count].padbutton != -1 && menuitem[count].nosel && menuitem[count].highlight != 0)
+       glyphs.  Bounds-disabled ones (highlight 0) stay dim as before, and
+       a toggle item (Delete Player) only goes bright while toggled on. */
+    itembright = (menuitem[count].nosel && menuitem[count].highlight != 0
+                  && !(menuitem[count].type == 2 && !*(int *)menuitem[count].inputpointer))
                      ? 1.0f
                      : (float)(menuitem[count].highlight + 1) / 4;
 
