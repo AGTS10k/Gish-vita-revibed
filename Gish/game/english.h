@@ -228,6 +228,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define TXT_COLLECTION "Collection"
 #define TXT_RACING "Racing"
 #define TXT_NEXT "Next"
+#define TXT_SKIP "Skip"
 
 // credits.c
 #define TXT_DESIGN "Design"

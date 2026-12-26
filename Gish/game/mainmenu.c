@@ -923,7 +923,7 @@ void storyscreen(void)
     glClear(GL_COLOR_BUFFER_BIT);
 
     numofmenuitems = 0;
-    createmenuitem(btnlabel(VBTN_CANCEL, TXT_BACK), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitem(btnlabel(VBTN_CANCEL, TXT_SKIP), 0, 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_PADBUTTON, VBTN_CANCEL);
     setmenuitem(MO_NOSEL);
     createmenuitem(btnlabel(VBTN_CONFIRM, TXT_NEXT), (640 | TEXT_END), 0, 16, 1.0f, 1.0f, 1.0f, 1.0f);
