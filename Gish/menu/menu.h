@@ -136,6 +136,7 @@ extern char keyboardlabel[323][16];
 char *joylabel(int button);
 int   menubtnresolve(int btn);
 int   menuconfirmbutton(void);
+int   menucancelbutton(void);
 char *btnlabel(int btn, const char *text);
 
 #endif /* GISH_MENU_MENU_H */

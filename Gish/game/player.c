@@ -131,10 +131,23 @@ void playermenu(void)
       setmenuitem(MO_STRINGINPUT, player[playernum].name);
       if (player[playernum].name[0] != 0)
       {
-        createmenuitem(TXT_CREATE, 432, count + 16, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+        createmenuitem(btnlabel(VBTN_START, TXT_CREATE), 432, count + 16, 16, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(MO_HOTKEY, SCAN_C);
+        setmenuitem(MO_PADBUTTON, VBTN_START);
+        setmenuitem(MO_NOSEL);
       }
     }
+#ifdef __vita__
+    else if (player[playernum].name[0] != 0)
+    {
+      /* Touch answers for the delete question, laid out like the hint they
+         replace; the pad answers further down stay Start/Select. */
+      createmenuitem(btnlabel(VBTN_SELECT, TXT_CANCEL), (304 | TEXT_END), 80, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      setmenuitem(MO_NOSEL);
+      createmenuitem(btnlabel(VBTN_START, "Confirm"), 336, 80, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      setmenuitem(MO_NOSEL);
+    }
+#endif
 
     /* Vita: picking an empty slot drops straight into the arcade name entry.
        Only once per visit, so that after Start accepts the name the d-pad can
@@ -170,13 +183,33 @@ void playermenu(void)
 
     if (playernum != -1)
     {
-      /* Accepting an empty name cancels the entry and drops back to the
-         player list instead of re-arming the field. */
-      if (namewasopen && !(numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1)
-          && player[playernum].name[0] == 0)
-        playernum = -1;
-      else if (numofmenuitems > 3 && player[playernum].name[0] != 0)
-        menuitem[2].active = 1;
+      /* Tapping Back while the name field is open cancels the entry (same
+         as the cancel button) instead of leaving the player menu with the
+         typed name kept. */
+      if (namewasopen && menuitem[0].active)
+      {
+        menuitem[0].active = 0;
+        menuitem[1].active = 0;
+        menuitem[2].active = 0;
+        player[playernum].name[0] = 0;
+        playernum              = -1;
+      }
+      /* Accepting (Start) finishes the entry right there: an empty name
+         cancels back to the player list, a real name goes straight into
+         the player menu. */
+      else if (namewasopen && !(numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1))
+      {
+        if (player[playernum].name[0] == 0)
+          playernum = -1;
+        else
+        {
+          playerstartmenu();
+
+          joymenunum = 0;
+
+          playernum = -1;
+        }
+      }
     }
 
     setuptextdisplay();
@@ -242,21 +275,13 @@ void playermenu(void)
     }
 
 #ifdef __vita__
-    /* Button hints.  The name editor keeps its bottom legend; the delete
-       question puts its hint right under the question text instead of along
-       the bottom.  The glyphs live in the port's font00, not the data font
-       that drawmenuitems() may have left selected. */
+    /* Button hints.  The name editor keeps its bottom legend.  (The delete
+       question's Cancel/Confirm are real items under the question text, so
+       they can be tapped.)  The glyphs live in the port's font00, not the
+       data font that drawmenuitems() may have left selected. */
     font.texturenum = 0;
     if (numofmenuitems > 1 && menuitem[1].active && menuitem[1].type == 1)
-    {
-      char namehint[128];
-
-      snprintf(namehint, sizeof(namehint), "\x83\x82Letter  \x80\x81Move  \x84Delete  %sConfirm",
-               joylabel(menuconfirmbutton()));
-      drawtext("/s", (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f, namehint);
-    }
-    else if (deleteplayer && playernum != -1)
-      drawtext("/s", (320 | TEXT_CENTER), 80, 16, 1.0f, 1.0f, 1.0f, 1.0f, TXT_HINT_DELETE);
+      drawtext("/s", (320 | TEXT_CENTER), 464, 16, 1.0f, 1.0f, 1.0f, 1.0f, TXT_HINT_NAMEENTRY);
 #endif
 
     drawmousecursor(768 + font.cursornum, mouse.x, mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -279,6 +304,21 @@ void playermenu(void)
         /* The Start press that picked the slot must not also answer the
            question it opens, so the first frame only arms it. */
         deletewait = 1;
+      else if (menuitem[0].active)
+      {
+        playernum    = -1;
+        deleteplayer = 0;
+        deletewait   = 0;
+        resetmenuitems();
+      }
+      else if (menuitem[1].active)
+      {
+        memset(&player[playernum], 0, sizeof(player[playernum]));
+        playernum    = -1;
+        deleteplayer = 0;
+        deletewait   = 0;
+        resetmenuitems();
+      }
       else if (control[0].joysticknum != -1)
       {
         if (joystick[control[0].joysticknum].button[control[0].button[8]]
@@ -338,13 +378,6 @@ void playermenu(void)
 
             playernum = -1;
           }
-          /*
-          else
-            {
-            //menuitem[2].active=0;
-            //playernum=-1;
-            }
-          */
         }
   }
 

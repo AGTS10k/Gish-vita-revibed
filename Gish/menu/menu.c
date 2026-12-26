@@ -912,6 +912,8 @@ int menubtnresolve(int btn)
 
 int menuconfirmbutton(void) { return menubtnresolve(VBTN_CONFIRM); }
 
+int menucancelbutton(void) { return menubtnresolve(VBTN_CANCEL); }
+
 /* "<button glyph><text>" with no space, for createmenuitem(): the returned
    scratch buffer is copied straight into the item label.  joylabel() gives
    two-cell glyphs for L1/R1, so those labels grow by two cells. */
@@ -1135,11 +1137,24 @@ static void menunameentry(void)
       nameentrymove(count == 2 ? -1 : 1);
   }
 
-  /* The confirm button accepts the name. */
+  /* The cancel button abandons the entry: clear the field so the caller
+     sees an empty name and returns to the player list. */
+  if (control[0].joysticknum != -1)
+    if (joystick[control[0].joysticknum].button[menucancelbutton()]
+        && !prevjoystick[control[0].joysticknum].button[menucancelbutton()])
+    {
+      menuinput[0]                       = 0;
+      menuinputcursorpos                 = 0;
+      menuinputselectpos                 = 0;
+      menuitem[currentmenuitem].active = 0;
+    }
+
+  /* Start accepts the name (the Create action); the confirm button no
+     longer closes the entry. */
   pressed = 0;
   if (control[0].joysticknum != -1)
-    if (joystick[control[0].joysticknum].button[menuconfirmbutton()]
-        && !prevjoystick[control[0].joysticknum].button[menuconfirmbutton()])
+    if (joystick[control[0].joysticknum].button[VBTN_START]
+        && !prevjoystick[control[0].joysticknum].button[VBTN_START])
       pressed = 1;
   if (keyboard[SCAN_ENTER] && !prevkeyboard[SCAN_ENTER])
     pressed = 1;
