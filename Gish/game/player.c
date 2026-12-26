@@ -172,8 +172,8 @@ void playermenu(void)
     else if (player[playernum].name[0] != 0)
     {
       /* Touch answers for the delete question, laid out like the hint they
-         replace; the pad answers further down stay Start/Select. */
-      createmenuitem(btnlabel(VBTN_SELECT, TXT_CANCEL), (304 | TEXT_END), 96, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+         replace; the pad answers further down stay Start/cancel-button. */
+      createmenuitem(btnlabel(VBTN_CANCEL, TXT_CANCEL), (304 | TEXT_END), 96, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_NOSEL);
       createmenuitem(btnlabel(VBTN_START, "Confirm"), 336, 96, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_NOSEL);
@@ -355,8 +355,7 @@ void playermenu(void)
       {
         if (padpressed(control[0].joysticknum, control[0].button[8]))
           deleteanswer(1);
-        else if (joystick[control[0].joysticknum].numofbuttons > 10
-                 && padpressed(control[0].joysticknum, VBTN_SELECT))
+        else if (padpressed(control[0].joysticknum, menucancelbutton()))
           deleteanswer(0);
       }
 #else
