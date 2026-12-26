@@ -66,8 +66,7 @@ void drawtext(char *textstring, int x, int y, int textsize, float red, float gre
   int variabletemp;
   // int texturenum;
   va_list ap;
-  float vec[3];
-  float texcoord[2];
+
   float advx, szx, szy, bx, by, texspan, texoff;
 
   count  = 0;
@@ -129,7 +128,7 @@ void drawtext(char *textstring, int x, int y, int textsize, float red, float gre
 
         case 'f':
           count++;
-          sprintf(textstring3, "%f", (double)va_arg(ap, double));
+          snprintf(textstring3, sizeof(textstring2) - count2, "%f", va_arg(ap, double));
           memcpy(textstring2 + count2, textstring3, strlen(textstring3));
           count2 += strlen(textstring3);
           break;
@@ -143,7 +142,7 @@ void drawtext(char *textstring, int x, int y, int textsize, float red, float gre
 
         case 's':
           count++;
-          sprintf(textstring3, "%s", va_arg(ap, char *));
+          snprintf(textstring3, sizeof(textstring2) - count2, "%s", va_arg(ap, char *));
           memcpy(textstring2 + count2, textstring3, strlen(textstring3));
           count2 += strlen(textstring3);
           break;
@@ -223,172 +222,71 @@ void drawtext(char *textstring, int x, int y, int textsize, float red, float gre
   glBindTexture(GL_TEXTURE_2D, texture[1000 + font.texturenum].glname);
   useuitexture(1000 + font.texturenum);
 
-  count = 0;
-  while (textstring2[count] != 0)
-  {
-    if (textstring2[count] != 127)
-    {
+  /* Character 127 is an untextured rectangle. Keep its position in
+     the string and split only at transitions to/from those rectangles. */
 #if defined(GLES)
-      GLfloat quad[12];
-      GLfloat tex[8];
-      glEnableClientState(GL_VERTEX_ARRAY);
+  typedef struct { GLfloat position[3], uv[2]; } GlyphVertex;
+  static GlyphVertex vertices[sizeof(textstring2) * 6];
+  static const int order[] = {0, 1, 2, 0, 2, 3};
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glVertexPointer(3, GL_FLOAT, sizeof(*vertices), vertices[0].position);
+  glTexCoordPointer(2, GL_FLOAT, sizeof(*vertices), vertices[0].uv);
+#endif
+  glColor4f(red, green, blue, alpha);
+  count = 0;
+  while (count < count2)
+  {
+    int solid = textstring2[count] == 127;
+    if (solid)
+      glDisable(GL_TEXTURE_2D);
+#if defined(GLES)
+    int used = 0;
+    if (!solid)
       glEnableClientState(GL_TEXTURE_COORD_ARRAY);
 #else
-      glPushMatrix();
-      glBegin(GL_QUADS);
+    glBegin(GL_QUADS);
 #endif
-      glColor4f(red, green, blue, alpha);
-
-      vec[0] = bx + (float)count * advx;
-      vec[1] = by;
-      convertscreenvertex(vec, font.sizex, font.sizey);
-      texcoord[0] = (float)(textstring2[count] & 15) * 16.0f + texoff;
-      texcoord[1] = (float)((unsigned char)textstring2[count] >> 4) * 16.0f + texoff;
-      texcoord[0] /= 256.0f;
-      texcoord[1] /= 256.0f;
-#if defined(GLES)
-      quad[0] = vec[0];
-      quad[1] = vec[1];
-      quad[2] = vec[2];
-      tex[0]  = texcoord[0];
-      tex[1]  = texcoord[1];
-#else
-      glTexCoord2fv(texcoord);
-      glVertex3fv(vec);
-#endif
-      vec[0] = bx + szx + (float)count * advx;
-      vec[1] = by;
-      convertscreenvertex(vec, font.sizex, font.sizey);
-      texcoord[0] = (float)(textstring2[count] & 15) * 16.0f + texspan;
-      texcoord[1] = (float)((unsigned char)textstring2[count] >> 4) * 16.0f + texoff;
-      texcoord[0] /= 256.0f;
-      texcoord[1] /= 256.0f;
-
-#if defined(GLES)
-      quad[3] = vec[0];
-      quad[4] = vec[1];
-      quad[5] = vec[2];
-      tex[2]  = texcoord[0];
-      tex[3]  = texcoord[1];
-#else
-      glTexCoord2fv(texcoord);
-      glVertex3fv(vec);
-#endif
-      vec[0] = bx + szx + (float)count * advx;
-      vec[1] = by + szy;
-      convertscreenvertex(vec, font.sizex, font.sizey);
-      texcoord[0] = (float)(textstring2[count] & 15) * 16.0f + texspan;
-      texcoord[1] = (float)((unsigned char)textstring2[count] >> 4) * 16.0f + texspan;
-      texcoord[0] /= 256.0f;
-      texcoord[1] /= 256.0f;
-
-#if defined(GLES)
-      quad[6] = vec[0];
-      quad[7] = vec[1];
-      quad[8] = vec[2];
-      tex[4]  = texcoord[0];
-      tex[5]  = texcoord[1];
-#else
-      glTexCoord2fv(texcoord);
-      glVertex3fv(vec);
-#endif
-      vec[0] = bx + (float)count * advx;
-      vec[1] = by + szy;
-      convertscreenvertex(vec, font.sizex, font.sizey);
-      texcoord[0] = (float)(textstring2[count] & 15) * 16.0f + texoff;
-      texcoord[1] = (float)((unsigned char)textstring2[count] >> 4) * 16.0f + texspan;
-      texcoord[0] /= 256.0f;
-      texcoord[1] /= 256.0f;
-#if defined(GLES)
-      quad[9]  = vec[0];
-      quad[10] = vec[1];
-      quad[11] = vec[2];
-      tex[6]   = texcoord[0];
-      tex[7]   = texcoord[1];
-#else
-      glTexCoord2fv(texcoord);
-      glVertex3fv(vec);
-#endif
-
-#if defined(GLES)
-      glVertexPointer(3, GL_FLOAT, 0, quad);
-      glTexCoordPointer(2, GL_FLOAT, 0, tex);
-      glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
-      glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-      glDisableClientState(GL_VERTEX_ARRAY);
-#else
-      glEnd();
-      glPopMatrix();
-#endif
-    }
-    else
+    do
     {
-      glDisable(GL_TEXTURE_2D);
-
+      unsigned char glyph = textstring2[count];
+      float left = bx + count * advx, right = bx + szx + count * advx;
+      float u = (glyph & 15) * 16.0f, v = (glyph >> 4) * 16.0f;
+      float corners[4][3] = {{left, by}, {right, by}, {right, by + szy}, {left, by + szy}};
+      for (int k = 0; k < 4; k++)
+        convertscreenvertex(corners[k], font.sizex, font.sizey);
 #if defined(GLES)
-      GLfloat quad[12];
-      glEnableClientState(GL_VERTEX_ARRAY);
+      for (int k = 0; k < 6; k++)
+      {
+        int q = order[k];
 #else
-      glPushMatrix();
-      glBegin(GL_QUADS);
+      for (int q = 0; q < 4; q++)
+      {
 #endif
-      glColor4f(red, green, blue, alpha);
-
-      vec[0] = bx + (float)count * advx;
-      vec[1] = by;
-      convertscreenvertex(vec, font.sizex, font.sizey);
+        float s = (u + (q == 1 || q == 2 ? texspan : texoff)) / 256.0f;
+        float t = (v + (q >= 2 ? texspan : texoff)) / 256.0f;
 #if defined(GLES)
-      quad[0] = vec[0];
-      quad[1] = vec[1];
-      quad[2] = vec[2];
+        vertices[used++] = (GlyphVertex){{corners[q][0], corners[q][1], corners[q][2]}, {s,t}};
 #else
-      glVertex3fv(vec);
+        if (!solid)
+          glTexCoord2f(s, t);
+        glVertex3fv(corners[q]);
 #endif
-
-      vec[0] = bx + szx + (float)count * advx;
-      vec[1] = by;
-      convertscreenvertex(vec, font.sizex, font.sizey);
+      }
+      count++;
+    } while (count < count2 && (textstring2[count] == 127) == solid);
 #if defined(GLES)
-      quad[3] = vec[0];
-      quad[4] = vec[1];
-      quad[5] = vec[2];
+    glDrawArrays(GL_TRIANGLES, 0, used);
+    if (!solid)
+      glDisableClientState(GL_TEXTURE_COORD_ARRAY);
 #else
-      glVertex3fv(vec);
+    glEnd();
 #endif
-      vec[0] = bx + szx + (float)count * advx;
-      vec[1] = by + szy;
-      convertscreenvertex(vec, font.sizex, font.sizey);
-#if defined(GLES)
-      quad[6] = vec[0];
-      quad[7] = vec[1];
-      quad[8] = vec[2];
-#else
-      glVertex3fv(vec);
-#endif
-      vec[0] = bx + (float)count * advx;
-      vec[1] = by + szy;
-      convertscreenvertex(vec, font.sizex, font.sizey);
-#if defined(GLES)
-      quad[9]  = vec[0];
-      quad[10] = vec[1];
-      quad[11] = vec[2];
-#else
-      glVertex3fv(vec);
-#endif
-
-#if defined(GLES)
-      glVertexPointer(3, GL_FLOAT, 0, quad);
-      glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
-      glDisableClientState(GL_VERTEX_ARRAY);
-#else
-      glEnd();
-      glPopMatrix();
-#endif
+    if (solid)
       glEnable(GL_TEXTURE_2D);
-    }
-
-    count++;
   }
+#if defined(GLES)
+  glDisableClientState(GL_VERTEX_ARRAY);
+#endif
 }
 
 void setuptextdisplay(void)

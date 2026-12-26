@@ -30,6 +30,7 @@ typedef struct
 {
   int numoflines;
   float line[64][8];
+  float normal[64][3];
   float friction;
   float breakpoint;
   int middamage;

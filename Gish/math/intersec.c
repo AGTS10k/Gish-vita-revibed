@@ -146,8 +146,6 @@ int lineintersectline(float *intersectpoint, float *normal, float *scale, float 
     if (dot2 < 0.0f)
       return (0);
 
-  normalizevector(normal, normal);
-
   if (dot1 < 0.0f)
   {
     normal[0] = -normal[0];
@@ -161,7 +159,10 @@ int lineintersectline(float *intersectpoint, float *normal, float *scale, float 
   vec[0] = endpoint[0] - startpoint[0];
   vec[1] = endpoint[1] - startpoint[1];
   vec[2] = 0.0f;
-  *scale /= dotproduct(vec, normal);
+  float denominator = dotproduct(vec, normal);
+  if (denominator == 0.0f)
+    return 0;
+  *scale /= denominator;
 
   scaleaddvectors(intersectpoint, startpoint, vec, *scale);
 
@@ -187,6 +188,7 @@ int lineintersectline(float *intersectpoint, float *normal, float *scale, float 
   if (dotproduct(vec, vec2) < 0.0f)
     return (0);
 
+  normalizevector(normal, normal);
   return (1);
 }
 

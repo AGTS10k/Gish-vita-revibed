@@ -208,7 +208,6 @@ void playermenu(void)
     checkmenuitems();
     joystickmenu = 1;
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -577,7 +576,6 @@ void playerstartmenu(void)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -812,7 +810,6 @@ void playerdifficultymenu(void)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -944,7 +941,6 @@ void collectionmenu(void)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
@@ -1097,7 +1093,6 @@ void singlelevelmenu(void)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);

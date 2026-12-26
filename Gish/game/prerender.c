@@ -42,7 +42,14 @@ void setuprenderobjects(void)
   float vec[3], vec2[3];
   // float intersectpoint[3];
   float normal[3];
-  float angle;
+  /* Half-radius offsets in pi/8 increments. The 8-point fan uses
+     every other entry and applies its existing corner scale. */
+  static const float circle[16][2] = {
+    {0.5f, 0}, {0.46193977f, 0.19134172f}, {0.35355339f, 0.35355339f}, {0.19134172f, 0.46193977f},
+    {0, 0.5f}, {-0.19134172f, 0.46193977f}, {-0.35355339f, 0.35355339f}, {-0.46193977f, 0.19134172f},
+    {-0.5f, 0}, {-0.46193977f, -0.19134172f}, {-0.35355339f, -0.35355339f}, {-0.19134172f, -0.46193977f},
+    {0, -0.5f}, {0.19134172f, -0.46193977f}, {0.35355339f, -0.35355339f}, {0.46193977f, -0.19134172f}
+  };
   float scale;
   float w;
 
@@ -64,6 +71,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type  = 8;
             objectrender[numofobjectrenders].depth = -1.0f;
             if (object[count].texturenum == 58)
@@ -110,6 +119,8 @@ void setuprenderobjects(void)
 
             numofobjectrenders++;
 
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 8;
             objectrender[numofobjectrenders].depth      = -1.0f;
             objectrender[numofobjectrenders].texturenum = 256 + object[count].texturenum;
@@ -162,6 +173,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 2;
             objectrender[numofobjectrenders].depth      = 2.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -262,6 +275,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 1;
             objectrender[numofobjectrenders].depth      = 0.0f;
             objectrender[numofobjectrenders].angle      = object[count].angle;
@@ -380,6 +395,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 2;
             objectrender[numofobjectrenders].depth      = 2.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -480,6 +497,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 3;
             objectrender[numofobjectrenders].depth      = 1.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -494,9 +513,8 @@ void setuprenderobjects(void)
             {
               copyvector(objectrender[numofobjectrenders].vertex[count2],
                          particle[object[count].particle[count2]].position);
-              angle                                                = (float)count2 * pi / 8.0f;
-              objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + cos(angle) * 0.5f;
-              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + sin(angle) * 0.5f;
+              objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + circle[count2][0];
+              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + circle[count2][1];
             }
             count2 = 16;
             copyvector(objectrender[numofobjectrenders].vertex[count2], object[count].position);
@@ -525,6 +543,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 4;
             objectrender[numofobjectrenders].depth      = 1.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum;
@@ -584,6 +604,8 @@ void setuprenderobjects(void)
       if (fabs(vec[0]) - 4.0f < cullx)
         if (fabs(vec[1]) - 4.0f < cully)
         {
+          if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+            return;
           objectrender[numofobjectrenders].type       = 4;
           objectrender[numofobjectrenders].depth      = 1.0f;
           objectrender[numofobjectrenders].texturenum = boss[count].texturenum;
@@ -648,6 +670,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 5;
             objectrender[numofobjectrenders].depth      = 1.1f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum;
@@ -668,12 +692,11 @@ void setuprenderobjects(void)
               subtractvectors(vec, particle[object[count].particle[count2]].position, object[count].position);
               scaleaddvectors(objectrender[numofobjectrenders].vertex[count2], object[count].position, vec, scale);
 
-              angle = (float)count2 * pi / 4.0f;
               if (object[count].direction == 0)
-                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + cos(angle) * 0.5f * scale;
+                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f + circle[count2 * 2][0] * scale;
               else
-                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f - cos(angle) * 0.5f * scale;
-              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + sin(angle) * 0.5f * scale;
+                objectrender[numofobjectrenders].texcoord[count2][0] = 0.5f - circle[count2 * 2][0] * scale;
+              objectrender[numofobjectrenders].texcoord[count2][1] = 0.5f + circle[count2 * 2][1] * scale;
             }
             count2 = 8;
             copyvector(objectrender[numofobjectrenders].vertex[count2], object[count].position);
@@ -702,6 +725,8 @@ void setuprenderobjects(void)
         if (fabs(vec[0]) - object[count].radius < cullx)
           if (fabs(vec[1]) - object[count].radius < cully)
           {
+            if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+              return;
             objectrender[numofobjectrenders].type       = 9;
             objectrender[numofobjectrenders].depth      = 2.0f;
             objectrender[numofobjectrenders].texturenum = object[count].texturenum + 256;
@@ -757,6 +782,8 @@ void setuprenderobjects(void)
       if (fabs(vec[0]) - scale < cullx)
         if (fabs(vec[1]) - scale < cully)
         {
+          if (numofobjectrenders >= (int)(sizeof(objectrender) / sizeof(objectrender[0])))
+            return;
           objectrender[numofobjectrenders].type       = 32;
           objectrender[numofobjectrenders].depth      = 3.0f + (float)count / 1000.0f;
           objectrender[numofobjectrenders].objectnum  = count;

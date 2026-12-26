@@ -107,7 +107,8 @@ int lineintersectlevel(float *intersectpoint, float *normal, float *scale, float
           vec2[0] = (float)count2 + block[blocknum].line[count3][2];
           vec2[1] = (float)count + block[blocknum].line[count3][3];
           vec2[2] = 0.0f;
-          if (lineintersectline2(intersectpointtemp, normaltemp, &scaletemp, startpoint, endpoint, vec, vec2))
+          if (intersectedge(intersectpointtemp, normaltemp, &scaletemp, startpoint, endpoint, vec, vec2,
+                            block[blocknum].normal[count3]))
             if (scaletemp < *scale)
             {
               collision.blocknum = blocknum;
@@ -364,6 +365,17 @@ static void unloadleveltextures(void)
 #endif
 }
 
+static void loadtileset(void);
+
+static void prepareleveltextures(void)
+{
+  static int loaded;
+  unloadleveltextures();
+  if (loaded)
+    resetglcontext();
+  loaded = 1;
+}
+
 void loadlevel(char *filename)
 {
   int count, count2;
@@ -375,17 +387,6 @@ void loadlevel(char *filename)
 
   perf_mark("loadlevel begin %s", filename);
 
-  /* R24: every load after the first starts from a fresh GL context, the
-     state a newly launched process has.  The first load keeps the startup
-     context untouched. */
-  {
-    static int level_loaded_before = 0;
-
-    if (level_loaded_before)
-      resetglcontext();
-    level_loaded_before = 1;
-  }
-
   x                              = 0x17AF2E03;
   fix_boss_logic_when_lights_off = 0;
 
@@ -395,7 +396,13 @@ void loadlevel(char *filename)
 
   if ((fp = fopen(filepath, "rb")) != NULL)
   {
+    version = -1;
     fread2(&version, 4, 1, fp);
+    if (version < 0 || version == 7 || version == 8 || version > 11)
+    {
+      fclose(fp);
+      return;
+    }
 
     if (version == 9)
     {
@@ -477,7 +484,7 @@ void loadlevel(char *filename)
       }
       /* Header validated: now drop the previous level's textures before
          this level's texture loop overwrites the slots. */
-      unloadleveltextures();
+      prepareleveltextures();
       leveltexturesunloaded = 1;
 
       for (count = 1; count < 251; count++)
@@ -512,7 +519,7 @@ void loadlevel(char *filename)
 
           if ((texture[count].sizex & (texture[count].sizex - 1)) == 0)
             if ((texture[count].sizey & (texture[count].sizey - 1)) == 0)
-              setuptexture(count);
+              setupleveltexture(count);
         }
 
         fread2(&block[count].numoflines, 4, 1, fp);
@@ -604,7 +611,7 @@ void loadlevel(char *filename)
       }
       /* Header validated: now drop the previous level's textures before
          this level's texture loop overwrites the slots. */
-      unloadleveltextures();
+      prepareleveltextures();
       leveltexturesunloaded = 1;
 
       for (count = 1; count < 251; count++)
@@ -636,7 +643,7 @@ void loadlevel(char *filename)
 
           if ((texture[count].sizex & (texture[count].sizex - 1)) == 0)
             if ((texture[count].sizey & (texture[count].sizey - 1)) == 0)
-              setuptexture(count);
+              setupleveltexture(count);
         }
 
         fread2(&block[count].numoflines, 4, 1, fp);
@@ -728,7 +735,7 @@ void loadlevel(char *filename)
       }
       /* Header validated: now drop the previous level's textures before
          this level's texture loop overwrites the slots. */
-      unloadleveltextures();
+      prepareleveltextures();
       leveltexturesunloaded = 1;
 
       for (count = 1; count < 251; count++)
@@ -788,7 +795,7 @@ void loadlevel(char *filename)
 
             if ((texture[count].sizex & (texture[count].sizex - 1)) == 0)
               if ((texture[count].sizey & (texture[count].sizey - 1)) == 0)
-                setuptexture(count);
+                setupleveltexture(count);
           }
         }
 
@@ -813,13 +820,13 @@ void loadlevel(char *filename)
 
     fclose(fp);
 
-    /* Versions without a texture loop above (pre-7 and unrecognized) still
+    /* Versions without a texture loop above (pre-7) still
        need the previous level's textures dropped before loading new ones. */
     if (!leveltexturesunloaded)
-      unloadleveltextures();
+      prepareleveltextures();
 
     if (version < 7)
-      loadleveltextures();
+      loadtileset();
     else
     {
       lasttextureloaded[0] = 0;
@@ -881,6 +888,7 @@ void createlevel(void)
   level.object[0].position[2] = 0.0f;
   level.numofobjects          = 1;
 
+  prepareleveltextures();
   loadleveltextures();
 
   loadtexturetga(251, "oneup.tga", 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
@@ -934,11 +942,11 @@ void getlevellines(int objectnum)
           vec[0] += (block[blocknum].line[count3][3] - block[blocknum].line[count3][1]) * 0.5f;
           vec[1] -= (block[blocknum].line[count3][2] - block[blocknum].line[count3][0]) * 0.5f;
 
-          normal[0] = -(block[blocknum].line[count3][3] - block[blocknum].line[count3][1]);
-          normal[1] = (block[blocknum].line[count3][2] - block[blocknum].line[count3][0]);
-          normal[2] = 0.0f;
-          normalizevector(normal, normal);
+          copyvector(normal, block[blocknum].normal[count3]);
 
+          /* Each edge contributes two half-lines. */
+          if (numoflevellines + 2 > (int)(sizeof(levelline) / sizeof(levelline[0])))
+            return;
           levelline[numoflevellines].line[0][0] = vec[0];
           levelline[numoflevellines].line[0][1] = vec[1];
           levelline[numoflevellines].line[0][2] = 0.0f;
@@ -973,6 +981,19 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
   int count, count2, count3, count4;
   int blocknum, blocknum2;
 
+  /* Partial calls only update shared-edge masks after a tile changes.
+     The geometry belongs to the tileset and is constant for the level. */
+  if (xstart <= 1 && ystart <= 1 && xend >= 254 && yend >= 254)
+    for (int b = 0; b < 256; b++)
+      for (int edge = 0; edge < block[b].numoflines; edge++)
+      {
+        float *line = block[b].line[edge], *n = block[b].normal[edge];
+        n[0] = line[1] - line[3];
+        n[1] = line[2] - line[0];
+        n[2] = 0.0f;
+        normalizevector(n, n);
+      }
+
   if (xstart < 1)
     xstart = 1;
   if (ystart < 1)
@@ -1001,7 +1022,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][3] == 1.0f)
                     if (block[blocknum].line[count3][0] <= block[blocknum2].line[count4][2])
                       if (block[blocknum].line[count3][2] >= block[blocknum2].line[count4][0])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
         if (level.gridmod[count + 1][count2] == 0)
         {
@@ -1013,7 +1034,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][3] == 0.0f)
                     if (block[blocknum].line[count3][0] >= block[blocknum2].line[count4][2])
                       if (block[blocknum].line[count3][2] <= block[blocknum2].line[count4][0])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
         if (level.gridmod[count][count2 - 1] == 0)
         {
@@ -1025,7 +1046,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][2] == 1.0f)
                     if (block[blocknum].line[count3][1] >= block[blocknum2].line[count4][3])
                       if (block[blocknum].line[count3][3] <= block[blocknum2].line[count4][1])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
         if (level.gridmod[count][count2 + 1] == 0)
         {
@@ -1037,7 +1058,7 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
                   if (block[blocknum2].line[count4][2] == 0.0f)
                     if (block[blocknum].line[count3][1] <= block[blocknum2].line[count4][3])
                       if (block[blocknum].line[count3][3] >= block[blocknum2].line[count4][1])
-                        level.gridflags[count][count2] |= (1 << count3);
+                        level.gridflags[count][count2] |= (1ULL << count3);
         }
 
         /*
@@ -1076,11 +1097,11 @@ void setuplevellines(int xstart, int ystart, int xend, int yend)
         */
       }
       if (level.gridmod[count][count2] != 0)
-        level.gridflags[count][count2] = 0xFFFFFFFF;
+        level.gridflags[count][count2] = ~0ULL;
     }
 }
 
-void loadleveltextures(void)
+static void loadtileset(void)
 {
   int count;
   int changeddir;
@@ -1122,7 +1143,11 @@ void loadleveltextures(void)
       loadtexturetga_internal(count, texfilename, 0, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_NEAREST, GL_NEAREST,
                               filepath);
   }
+}
 
+void loadleveltextures(void)
+{
+  loadtileset();
 #if defined(GISH_INSTRUMENT)
   perf_mark("atlas built: %d tiles", buildlevelatlas());
 #else
@@ -1157,8 +1182,6 @@ int lineintersectline3(float *intersectpoint, float *normal, float *scale, float
   if (dot1 < 0.0f)
     return (0);
 
-  normalizevector(normal, normal);
-
   vec[0] = vertex1[0] - startpoint[0];
   vec[1] = vertex1[1] - startpoint[1];
   vec[2] = 0.0f;
@@ -1166,7 +1189,10 @@ int lineintersectline3(float *intersectpoint, float *normal, float *scale, float
   vec[0] = endpoint[0] - startpoint[0];
   vec[1] = endpoint[1] - startpoint[1];
   vec[2] = 0.0f;
-  *scale /= dotproduct(vec, normal);
+  float denominator = dotproduct(vec, normal);
+  if (denominator == 0.0f)
+    return 0;
+  *scale /= denominator;
 
   scaleaddvectors(intersectpoint, startpoint, vec, *scale);
 
@@ -1214,6 +1240,7 @@ int lineintersectline3(float *intersectpoint, float *normal, float *scale, float
   if (dotproduct(vec, vec2) < 0.0f)
     return (0);
 
+  normalizevector(normal, normal);
   return (1);
 }
 
@@ -1261,13 +1288,9 @@ int pointintersectlevel(float *intersectpoint, float *normal, float *scale, floa
           vec2[1] = (float)count + block[blocknum].line[count3][3];
           vec2[2] = 0.0f;
 
-          normaltemp[0] = vec[1] - vec2[1];
-          normaltemp[1] = vec2[0] - vec[0];
-          normaltemp[2] = 0.0f;
-          normalizevector(normaltemp, normaltemp);
-
-          scaleaddvectors(vec3, point, normaltemp, 0.25f);
-          if (lineintersectline2(intersectpointtemp, normaltemp, &scaletemp, vec3, point, vec, vec2))
+          float *unit = block[blocknum].normal[count3];
+          scaleaddvectors(vec3, point, unit, 0.25f);
+          if (intersectedge(intersectpointtemp, normaltemp, &scaletemp, vec3, point, vec, vec2, unit))
             if (scaletemp > *scale)
             {
               collision.blocknum = blocknum;

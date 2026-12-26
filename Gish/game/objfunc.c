@@ -43,7 +43,6 @@ void objectcycle(void)
   int count, count2, count3, count4;
   int x, y;
   float vec[3], vec2[3];
-  float veclength /*,bondlength*/;
   float angle, spin;
   // float intersectpoint[3];
   float normal[3];
@@ -51,8 +50,6 @@ void objectcycle(void)
 
   for (count = 0; count < numofropes; count++)
   {
-    updateogg();
-
     if (rope[count].type >= 5 && rope[count].type < 9)
     {
       bond[rope[count].bondnum].length
@@ -107,8 +104,6 @@ void objectcycle(void)
 
   for (count = 0; count < numofobjects; count++)
   {
-    updateogg();
-
     if (object[count].damagedelay > 0)
       object[count].damagedelay--;
 
@@ -416,18 +411,15 @@ void objectcycle(void)
       }
 
       count4 = 0;
-      for (count2 = 0; count2 < 16; count2++)
-        for (count3 = 0; count3 < 16; count3++)
-          if (abs(count2 - count3) > 6)
-          {
-            subtractvectors(vec, particle[object[count].particle[count3]].position,
-                            particle[object[count].particle[count2]].position);
-            veclength = vectorlength(vec);
-            if (veclength < 0.15f)
-              count4++;
-            // if (veclength<0.15f)
-            //  object[count].hitpoints-=(0.2f-veclength)*500.0f;
-          }
+      /* The old ordered-pair scan counted both directions of each hit. */
+      for (count2 = 0; count2 < 9; count2++)
+        for (count3 = count2 + 7; count3 < 16; count3++)
+        {
+          subtractvectors2(vec, particle[object[count].particle[count3]].position,
+                           particle[object[count].particle[count2]].position);
+          if (vec[0] * vec[0] + vec[1] * vec[1] < 0.15f * 0.15f)
+            count4 += 2;
+        }
 
       if (count4 >= 2)
         object[count].hitpoints -= (count4 - 1) * 50;
@@ -445,8 +437,12 @@ void objectcycle(void)
         object[count].direction = 1;
 
       angle = atan2(object[count].orientation[0][1], object[count].orientation[0][0]);
-      spin  = cos(angle) * fabs(cos(angle)) * object[count].axis[0]
-             + sin(angle) * fabs(sin(angle)) * object[count].axis[1];
+      /* The angle is still needed for eye rotation. Use the already
+         normalized basis directly for the movement component. */
+      float ox = object[count].orientation[0][0], oy = object[count].orientation[0][1];
+      if (ox == 0.0f && oy == 0.0f)
+        ox = 1.0f;
+      spin = ox * fabsf(ox) * object[count].axis[0] + oy * fabsf(oy) * object[count].axis[1];
 
       if (spin < -1.0f)
         spin = -1.0f;

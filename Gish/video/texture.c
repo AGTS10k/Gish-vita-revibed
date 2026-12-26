@@ -52,6 +52,8 @@ _tgaheader tgaheader;
    because they scale the world down much further than the normal levels do,
    where GL_LINEAR/mipmapped sampling just blurs the pixel art. */
 int nearestfiltering = 0;
+/* A breakable tile can later be sampled as a debris sprite with local UVs. */
+static unsigned char tileuploaded[256];
 
 /* Re-apply the filtering of every texture that already has a GL name.
    GL_LINEAR/GL_NEAREST live in the texture object, not in the pixel data, so
@@ -63,6 +65,8 @@ void settexturefiltering(int nearest)
 
   for (count = 0; count < 2048; count++)
   {
+    if (count < 256 && !tileuploaded[count])
+      continue;
     if (!texture[count].glname || texture[count].sizex <= 0 || texture[count].sizey <= 0)
       continue;
 
@@ -123,7 +127,7 @@ void unloadtexture(int texturenum)
     texture[texturenum].gloss[count] = NULL;
   }
 
-  if (texture[texturenum].glname)
+  if (texture[texturenum].glname && (texturenum >= 256 || tileuploaded[texturenum]))
   {
     glDeleteTextures(1, &texture[texturenum].glname);
     glGenTextures(1, &texture[texturenum].glname);
@@ -141,6 +145,8 @@ void unloadtexture(int texturenum)
     texture[texturenum].glnamegloss = 0;
   }
 
+  if (texturenum < 256)
+    tileuploaded[texturenum] = 0;
   texture[texturenum].sizex        = 0;
   texture[texturenum].sizey        = 0;
   texture[texturenum].mipmaplevels = 0;
@@ -195,6 +201,31 @@ void freelevelatlaspixels(void)
   levelatlas_pixels = NULL;
 }
 
+/* Only tile slots are eligible. Pickups (251..255) also have standalone
+   consumers. Animated level frames resolve to their own atlas cells. */
+static int atlastile(int slot)
+{
+#if defined(GLES)
+  return slot >= 1 && slot <= 250 && texture[slot].sizex == 32 && texture[slot].sizey == 32 &&
+         texture[slot].rgba[0] && texture[slot].mipmaplevels == 1 &&
+         !texture[slot].normalmap && !texture[slot].glossmap;
+#else
+  return 0;
+#endif
+}
+
+void ensuretiletexture(int slot)
+{
+  if (atlastile(slot) && !tileuploaded[slot])
+    setuptexture(slot);
+}
+
+void setupleveltexture(int slot)
+{
+  if (!atlastile(slot))
+    setuptexture(slot);
+}
+
 int buildlevelatlas(void)
 {
   int block, x, y, sx, sy, cellx, celly, used = 0;
@@ -212,16 +243,23 @@ int buildlevelatlas(void)
   if (levelatlas_pixels == NULL)
     levelatlas_pixels = (unsigned int *)malloc((size_t)LEVELATLAS_W * LEVELATLAS_H * 4);
   if (levelatlas_pixels == NULL)
-    return 0;
+    goto fallback;
 
   memset(levelatlas_pixels, 0, (size_t)LEVELATLAS_W * LEVELATLAS_H * 4);
 
   for (block = 0; block < 256; block++)
   {
-    if (texture[block].sizex != 32 || texture[block].sizey != 32)
+    if (!atlastile(block))
       continue;
-    if (texture[block].rgba[0] == NULL)
-      continue;
+
+    /* Opaque tile occlusion normally gets this metadata from setuptexture. */
+    texture[block].isalpha = 0;
+    for (int pixel = 0; pixel < 32 * 32; pixel++)
+      if (((texture[block].rgba[0][pixel] >> (bigendian ? 0 : 24)) & 255) != 255)
+      {
+        texture[block].isalpha = texture[block].alphamap = 1;
+        break;
+      }
 
     cellx = (block % LEVELATLAS_COLS) * LEVELATLAS_CELL;
     celly = (block / LEVELATLAS_COLS) * LEVELATLAS_CELL;
@@ -247,8 +285,14 @@ int buildlevelatlas(void)
   /* Upload to the atlas's dedicated GL name.  This mirrors setuptexture()
      for a single-level RGBA texture: clamp wraps, LINEAR unless the retro
      nearest-filtering override is on. */
+  /* Do not attribute stale errors from earlier passes to this upload. */
+  while (glGetError() != GL_NO_ERROR) {}
+  if (levelatlas_glname)
+    glDeleteTextures(1, &levelatlas_glname);
+  levelatlas_glname = 0;
+  glGenTextures(1, &levelatlas_glname);
   if (!levelatlas_glname)
-    glGenTextures(1, &levelatlas_glname);
+    goto fallback;
 
   glActiveTextureARB(GL_TEXTURE0_ARB);
   glBindTexture(GL_TEXTURE_2D, levelatlas_glname);
@@ -259,8 +303,21 @@ int buildlevelatlas(void)
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, LEVELATLAS_W, LEVELATLAS_H, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                levelatlas_pixels);
 
-  levelatlas_ready = 1;
-  return used;
+  if (glGetError() == GL_NO_ERROR)
+  {
+    levelatlas_ready = 1;
+    return used;
+  }
+
+fallback:
+  if (levelatlas_glname)
+    glDeleteTextures(1, &levelatlas_glname);
+  levelatlas_glname = 0;
+  memset(levelatlas_use, 0, sizeof(levelatlas_use));
+  for (block = 1; block <= 250; block++)
+    if (atlastile(block))
+      setuptexture(block);
+  return 0;
 }
 
 int loadtexturetga_app(int texturenum, char *filename, int mipmap, int wraps, int wrapt, int magfilter, int minfilter)
@@ -509,7 +566,7 @@ int loadtexturetga_internal(int texturenum, char *filename, int mipmap, int wrap
 
   if (mipmap)
     generatemipmap(texturenum);
-  setuptexture(texturenum);
+  setupleveltexture(texturenum);
   return 0;
 }
 
@@ -781,6 +838,8 @@ void generatemipmap(int texturenum)
 void setuptexture(int texturenum)
 {
   int count, count2;
+  if (texturenum < 256)
+    tileuploaded[texturenum] = 1;
   /* nearestfiltering overrides the per-texture filters (see above) */
   int magfilter = nearestfiltering ? GL_NEAREST : texture[texturenum].magfilter;
   int minfilter = nearestfiltering ? GL_NEAREST : texture[texturenum].minfilter;
@@ -875,10 +934,12 @@ void resetglcontext(void)
   void *oldctx     = gishglcontext;
 
   glFinish();
-  if (gishglcontext != NULL)
-    SDL_GL_DeleteContext(gishglcontext);
-  gishglcontext = NULL;
 
+  /* Delete the old context BEFORE creating the new one: on Vita PVR_PSP2
+     holding two 4x MSAA EGL contexts simultaneously on the same window can
+     exhaust CDRAM/driver memory and fail creation silently. */
+  if (oldctx)
+    SDL_GL_DeleteContext(oldctx);
 
   /* Mirror the attributes main() sets before SDL_CreateWindow. */
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -890,7 +951,7 @@ void resetglcontext(void)
 
   gishglcontext = SDL_GL_CreateContext(globalwindow);
   TO_DEBUG_LOG("GLRESET old %p new %p err=[%s]\n", oldctx, (void *)gishglcontext, SDL_GetError());
-  if (gishglcontext == NULL)
+  if (!gishglcontext)
     return;
 
   loadglextentions();

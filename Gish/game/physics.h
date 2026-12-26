@@ -24,35 +24,40 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 void setupphysics(void);
 void particlecollision(int particlenum);
 void objectcollision(int objectnum);
+void buildcollisiongrid(void);
 void objectcollisionobject(int objectnum);
 void bondsimulation2(void);
+int intersectedge(float *intersectpoint, float *normal, float *scale, float *startpoint, float *endpoint,
+                  float *vertex1, float *vertex2, float *unit);
 int lineintersectline2(float *intersectpoint, float *normal, float *scale, float *startpoint, float *endpoint,
                        float *vertex1, float *vertex2);
 
 typedef struct
 {
+  int part1;
+  int part2;
+  int part3;
+  int part4;
+  int type;
+  int cycles;
+  float elasticity;
+  float length;
+  float friction;
+  float breakpoint;
+  float point[3];
+  float normal[3];
+  float force[2];
+  int objectnum[2];
+  int blocknum;
+  int blockx;
+  int blocky;
+  float forceapplied[2][3];
+} _tempbond;
+
+typedef struct
+{
   int numofbonds;
-  struct
-  {
-    int part1;
-    int part2;
-    int part3;
-    int part4;
-    int type;
-    int cycles;
-    float elasticity;
-    float length;
-    float friction;
-    float breakpoint;
-    float point[3];
-    float normal[3];
-    float force[2];
-    int objectnum[2];
-    int blocknum;
-    int blockx;
-    int blocky;
-    float forceapplied[2][3];
-  } bond[8192];
+  _tempbond bond[8192];
 } _physicstemp;
 
 typedef struct

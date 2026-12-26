@@ -361,6 +361,7 @@ static void perf_probe_textures(void)
       else
       {
         glEnable(GL_TEXTURE_2D);
+        ensuretiletexture(tnum);
         glBindTexture(GL_TEXTURE_2D, texture[tnum].glname);
       }
 
@@ -591,15 +592,8 @@ void gameloop(void)
      setuptexture(); the ones already on the GPU are switched here.  This runs
      once per level, never per frame. */
   nearestfiltering = (game.oldschool == 1 || game.oldschool == 2);
-  {
-    static int filtering_applied = -1;
-
-    if (filtering_applied != nearestfiltering)
-    {
-      settexturefiltering(nearestfiltering);
-      filtering_applied = nearestfiltering;
-    }
-  }
+  if (nearestfiltering)
+    settexturefiltering(1);
 
   simtimer = SDL_GetTicks();
 
@@ -716,10 +710,6 @@ void gameloop(void)
        per-frame total is zeroed here, so the peak stays per-frame */
     perf_spec_frame_ticks = 0;
 #endif
-
-    /* Music streaming: exactly one call per frame, at the top of the frame,
-       so a decode slice never lands inside the sim or the draw loop. */
-    updateogg();
 
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -1094,8 +1084,8 @@ void gameloop(void)
     perf_t_sim1 = SDL_GetPerformanceCounter();
     {
       Uint64 dt = perf_t_sim1 - perf_t_sim0;
-      perf_render += perf_t_sim0 - perf_now;
-      perf_sim    += dt;
+      if (perf_prev != 0)
+        perf_sim += dt;
       if (dt > perf_sim_max)
         perf_sim_max = dt;
       perf_steps  += simcount;
@@ -1601,6 +1591,8 @@ void gameloop(void)
       Uint64 frameus   = perf_end - perf_now; /* "frame" is the global light/scene struct */
       if (perf_prev != 0)
       {
+        /* Include both sides of simulation, through presentation. */
+        perf_render += frameus - (perf_t_sim1 - perf_t_sim0);
         perf_frames++;
         perf_obj_binds_sum += (unsigned long long)perf_obj_binds;
         perf_obj_switches_sum += (unsigned long long)perf_obj_switches;
@@ -1875,6 +1867,11 @@ void gameloop(void)
 #endif /* GISH_INSTRUMENT */
   }
 
+  if (nearestfiltering)
+  {
+    nearestfiltering = 0;
+    settexturefiltering(0);
+  }
   game.songnum = -1;
   checkmusic();
 
@@ -1962,6 +1959,7 @@ void simulation(void)
   }
   PERF_SIM(PERFSIM_OBJWORLD);
 
+  buildcollisiongrid();
   for (count = 0; count < numofobjects; count++)
   {
     objectcollisionobject(count);

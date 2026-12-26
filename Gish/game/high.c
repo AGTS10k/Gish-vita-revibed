@@ -190,7 +190,6 @@ void highscoremenu(int levelnum)
     checkjoystick();
     checkmenuitems();
 
-    updateogg();
     checkmusic();
     game.songnum = 8;
     soundsimulation(view.position, view.orientation);
