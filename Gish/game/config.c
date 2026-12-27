@@ -162,9 +162,10 @@ void loadconfig(void)
   config.specularaa = 1;
   /* Retro warp levels 64/65: 1 = the original low-resolution pixelation
      effect (renders into a small corner of the framebuffer, then reads it back
-     into a texture and magnifies it - by far the most expensive frame in the
-     game).  0 = render those levels full-screen at native resolution. */
-  config.warpzonepixelation = 0;
+     into a texture and magnifies it).  Those frames run unmultisampled (see
+     prepareleveltextures in level.c), which keeps them at full frame rate.
+     0 = render those levels full-screen at native resolution. */
+  config.warpzonepixelation = 1;
   /* Frame limiter: 1 = pace rendering to the simulation rate (50 fps with the
      default 20 ms step) so every drawn frame is a fresh sim state.  0 = render
      as fast as the display allows (default, the original behaviour). */

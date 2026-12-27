@@ -418,7 +418,7 @@ void optionsmenu(void)
          The shift exists because of "Specular AA": eleven characters, so at
          x = 480 it would run into its own value.  Only these four rows use the
          narrow (ten character) value columns; the wider twenty character
-         columns (Aspect Ratio, Antialiasing, Warp Zone, Turbo) and the
+         columns (Aspect Ratio, Antialiasing, Turbo) and the
          Sound/Music rows are unchanged. */
       createmenuitem(config.lighting ? TXT_ON : TXT_OFF, 224, 148, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, lightingchange);
@@ -455,10 +455,7 @@ void optionsmenu(void)
       createmenuitem(config.msaa ? TXT_ON : TXT_OFF, 320, 206, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, msaachange);
 
-      createmenuitem(config.warpzonepixelation ? TXT_ON : TXT_OFF, 320, 248, 16, 1.0f, 1.0f, 1.0f, 1.0f);
-      setmenuitem(MO_FUNCTION, warpzonepixelationchange);
-
-      createmenuitem(config.turbomode ? TXT_ON : TXT_OFF, 320, 322, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+      createmenuitem(config.turbomode ? TXT_ON : TXT_OFF, 320, 267, 16, 1.0f, 1.0f, 1.0f, 1.0f);
       setmenuitem(MO_FUNCTION, turbomodechange);
 
       checksystemmessages();
@@ -495,13 +492,9 @@ void optionsmenu(void)
       drawtext(TXT_ANTIALIASING, 0, 206, 16, 0.75f, 0.75f, 0.75f, 1.0f);
       drawtext(TXT_HINT_MSAA, 0, 222, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
-      drawtext(TXT_WARPZONE_PIXELATION, 0, 248, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_WARP1, 0, 264, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_WARP2, 0, 277, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-
-      drawtext(TXT_TURBO_EDITION, 0, 322, 16, 0.75f, 0.75f, 0.75f, 1.0f);
-      drawtext(TXT_HINT_TURBO1, 0, 338, 10, 0.5f, 0.5f, 0.5f, 1.0f);
-      drawtext(TXT_HINT_TURBO2, 0, 351, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_TURBO_EDITION, 0, 267, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+      drawtext(TXT_HINT_TURBO1, 0, 283, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+      drawtext(TXT_HINT_TURBO2, 0, 296, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
       /* Vita port: the percent readouts of the two volume rows.  Drawn here,
          not as menu items, so the number cannot be selected or clicked - only
@@ -778,6 +771,9 @@ void experimentalmenu(void)
     createmenuitem(config.fpslimiter ? TXT_ON : TXT_OFF, 320, 48, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(MO_FUNCTION, limiterchange);
 
+    createmenuitem(config.warpzonepixelation ? TXT_ON : TXT_OFF, 320, 148, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(MO_FUNCTION, warpzonepixelationchange);
+
     checksystemmessages();
     checkkeyboard();
     checkmouse();
@@ -792,6 +788,10 @@ void experimentalmenu(void)
     drawtext(TXT_HINT_INTERPOLATION2, 0, 77, 10, 0.5f, 0.5f, 0.5f, 1.0f);
     drawtext(TXT_HINT_LIMITER1, 0, 90, 10, 0.5f, 0.5f, 0.5f, 1.0f);
     drawtext(TXT_HINT_LIMITER2, 0, 103, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+
+    drawtext(TXT_WARPZONE_PIXELATION, 0, 148, 16, 0.75f, 0.75f, 0.75f, 1.0f);
+    drawtext(TXT_HINT_WARP1, 0, 164, 10, 0.5f, 0.5f, 0.5f, 1.0f);
+    drawtext(TXT_HINT_WARP2, 0, 177, 10, 0.5f, 0.5f, 0.5f, 1.0f);
 
     drawmenuitems();
 

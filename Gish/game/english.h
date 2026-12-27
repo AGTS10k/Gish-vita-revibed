@@ -416,8 +416,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define TXT_HINT_LIMITER1 "Limiter synchronizes render with engine, so judder is more even."
 #define TXT_HINT_LIMITER2 "No need to change either option unless you want to experiment."
 #define TXT_WARPZONE_PIXELATION "WarpZone Pixelation"
-#define TXT_HINT_WARP1 "Warp Zone levels use a very demanding special \"retro\" effect."
-#define TXT_HINT_WARP2 "Enable if you don't mind 13-19 FPS in the first Warp Zone level."
+#define TXT_HINT_WARP1 "Two Warp Zone levels use a special \"retro\" pixelation effect."
+#define TXT_HINT_WARP2 "The first runs at 20 FPS with it. Disable if you don't like it."
 #define TXT_HINT_TURBO1 "Increases gameplay speed to 1.5x, matching defaults in PC v1.6"
 #define TXT_HINT_TURBO2 "and newer. Enable if you prefer faster action."
 
