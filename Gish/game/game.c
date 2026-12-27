@@ -553,6 +553,7 @@ void gameloop(void)
 {
   int count, count2;
   int wasingamemenu;
+  int savedkeepaspect;
   unsigned int simtimer;
   int simcount;
   int frametimer;
@@ -579,6 +580,18 @@ void gameloop(void)
   }
   if (game.levelnum == 66)
     game.oldschool = 3;
+
+  /* Warp-zone levels (64/65/66) are authored for the 4:3 playfield only, so
+     expand mode (keepaspect=2) has nothing to show outside it: force the 4:3
+     layout for the level, exactly like Versus matches (vsmode.c), and restore
+     the player's setting on exit so the menus come back in expand mode.
+     keepaspect 0 (stretched) is left alone. */
+  savedkeepaspect = config.keepaspect;
+  if ((game.oldschool == 1 || game.oldschool == 2 || game.oldschool == 3) && config.keepaspect == 2)
+  {
+    config.keepaspect = 1;
+    setupviewport();
+  }
 
   srand(time(NULL));
 
@@ -1865,6 +1878,12 @@ void gameloop(void)
       perf_prev = perf_end;
     }
 #endif /* GISH_INSTRUMENT */
+  }
+
+  if (config.keepaspect != savedkeepaspect)
+  {
+    config.keepaspect = savedkeepaspect;
+    setupviewport();
   }
 
   if (nearestfiltering)
