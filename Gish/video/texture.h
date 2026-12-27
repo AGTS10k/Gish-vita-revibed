@@ -36,6 +36,7 @@ void setuptexture(int texturenum);
 void ensuretiletexture(int slot);
 void setupleveltexture(int texturenum);
 void resetglcontext(void);
+void primeglzsbuffer(void);
 void unloadtexture(int texturenum);
 int  buildlevelatlas(void);
 void freelevelatlaspixels(void);

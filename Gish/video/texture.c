@@ -978,3 +978,24 @@ void resetglcontext(void)
 
   TO_DEBUG_LOG("GLRESET reuploaded %d textures\n", reuploaded);
 }
+
+/* Force the driver to allocate the external ZS buffer while MSAA is still
+   enabled on a fresh render surface.  The buffer size and the ZLS extent /
+   stencil offset are latched from the AA mode at the first mid-scene kick
+   and never resized afterwards; the retro pixelation frames run with
+   GL_MULTISAMPLE disabled (game.c), so without this the buffer would be
+   allocated 1x NOAA and later AA-mode ZS accesses would overrun it (GPU
+   hang on the next level load).  With the buffer AA-sized and the extent
+   registers AA, the unmultisampled frames' ZS accesses stay inside the
+   allocation.  Called from prepareleveltextures() on every fresh surface. */
+void primeglzsbuffer(void)
+{
+  unsigned char pixel[4];
+
+  if (!gl_window_msaa)
+    return;
+
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+}

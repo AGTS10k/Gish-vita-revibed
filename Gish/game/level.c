@@ -28,6 +28,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "../game/animation.h"
 #include "../game/block.h"
+#include "../game/config.h"
 #include "../game/debug.h"
 #include "../game/editor.h"
 #include "../game/game.h"
@@ -374,6 +375,20 @@ static void prepareleveltextures(void)
   if (loaded)
     resetglcontext();
   loaded = 1;
+  primeglzsbuffer();
+
+  /* Retro pixelation levels (64/65) run unmultisampled for the whole level,
+     set here once per load on the fresh surface (the options menu is only
+     reachable from the main menu, so this cannot change mid-level).  The
+     level pass is read back with glCopyTexImage2D in gameloop(); with MSAA
+     on, the driver's AA resolve during that mid-scene kick corrupts the
+     copied surface (stripes) and costs more than the copy itself, and 4x AA
+     is invisible under the pixelation upscale anyway.  primeglzsbuffer()
+     above must run first, while MSAA is still enabled. */
+  if (config.warpzonepixelation && (game.levelnum == 64 || game.levelnum == 65))
+    glDisable(GL_MULTISAMPLE);
+  else
+    glEnable(GL_MULTISAMPLE);
 }
 
 void loadlevel(char *filename)
